@@ -1,0 +1,48 @@
+# ifc-model-ops
+
+One catalogue of operations for building and changing IFC models, and one Python core that carries them out with IfcOpenShell,
+for every program that models through them: buttons and the mouse, code and AI, in the browser and on a server.
+
+- **The catalogue** (`model-ops.json`, form `dataspatium-tools/1`) names each operation with its version, its effect (reads,
+  creates, changes, deletes or touches the project), the JSON schema of its arguments, its result, its errors and examples. It only
+  grows: new operations and fields are added, nothing is changed.
+- **The core** is a Python module without files or network: it takes a model and steps and gives back results and findings. It
+  writes IFC the way the standard prescribes (IfcClassificationReference for classification, IfcRelDefinesByType for types,
+  IfcMaterialLayerSetUsage for layers, Pset_*Common.Status for status, IfcMapConversion for georeferencing) and never in a
+  property set of its own when IFC has a place for the thing.
+- **New GlobalIds are derived**, not drawn at random: the same step of the same change set gives the same GlobalId wherever it
+  runs, so a preview, a replayed recipe and a server agree.
+- **Conformance cases** (a base model, steps and the facts expected) keep every copy of the core in step, across IfcOpenShell
+  versions.
+
+## Status
+
+The repository is new. The catalogue and the core move here from
+[Dataspatium](https://github.com/marwiss/Dataspatium), the browser client where they run today, when its modelling API is built.
+[Dataregium](https://github.com/marwiss/Dataregium), the OpenCDE server, uses the same core.
+
+## Licence
+
+ifc-model-ops is licensed under the GNU Affero General Public License v3.0 or later ([LICENSE](LICENSE)), with the additional terms
+below, given under section 7 of that licence. They are part of the licence of every copy and must be kept with it.
+
+### Attribution (section 7 b)
+
+Every work that contains ifc-model-ops or a part of it, modified or not, must show its users this attribution
+([NOTICE](NOTICE)):
+
+> Uses ifc-model-ops, https://github.com/marwiss/ifc-model-ops, licensed under AGPL-3.0-or-later.
+
+- The link must be one that the user can follow or copy.
+- The attribution must be shown where the users of the work read about it: in an About or credits view, on a licence page, in the
+  Appropriate Legal Notices of an interactive user interface (section 0 of the licence), or, for a command-line program, in the
+  output of its version or help option. A notice only in source code, in a repository or in files that the users do not see is not
+  enough.
+- A modified version also says that it is modified.
+
+### Dataspatium
+
+The copyright holder also lets [Dataspatium](https://github.com/marwiss/Dataspatium) use its copy of ifc-model-ops under
+Dataspatium's own licence. The attribution above applies to Dataspatium as well.
+
+IfcOpenShell, which the core uses, is a separate library under the LGPL-3.0 and is not part of this repository.
