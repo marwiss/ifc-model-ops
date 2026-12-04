@@ -34,7 +34,7 @@ import sys
 import threading
 
 FORM = "dataspatium-tools/1"
-__version__ = "1.6.0"
+__version__ = "1.6.1"
 
 
 class ModelOpsError(Exception):
@@ -717,6 +717,20 @@ class _ChangeSet:
         if e is None:
             raise DataspatiumError("no element with id %r" % (ref,))
         return e
+
+    def spatial(self, e):
+        """Whether an entity is of the spatial structure or the project: a site, a building, a storey, a space, a zone or the context
+        (IfcSpatialElement in IFC4 and later, IfcSpatialStructureElement in IFC2X3, IfcProject and IfcProjectLibrary)."""
+        return any(e.is_a(c) for c in ("IfcSpatialElement", "IfcSpatialStructureElement", "IfcProject", "IfcContext"))
+
+    def classifiable(self, op):
+        """The elements of op that a class may go on: objects and types (IfcObjectDefinition), the spatial structure too. Anything
+        else, such as a material or a profile, is refused by name, as IfcRelAssociatesClassification relates no resource."""
+        out = self.elements(op)
+        for e in out:
+            if not e.is_a("IfcObjectDefinition"):
+                raise DataspatiumError("#%d is an %s: a class goes on elements, types and the spatial structure (site, building, storey, space), not on a resource such as a material or a profile" % (e.id(), e.is_a()))
+        return out
 
     def elements(self, op):
         ids = op.get("ids")
@@ -1944,7 +1958,7 @@ class _ChangeSet:
                     and (code is not None or str(r.Name or "") == name)), None)
         if ref is None:
             ref = self.m.create_entity("IfcClassificationReference", Location=uri, Name=name, ReferencedSource=classification, **{code_attribute: code})
-        elements = self.elements(op)
+        elements = self.classifiable(op)
         rel = next((r for r in self.m.by_type("IfcRelAssociatesClassification") if r.RelatingClassification == ref), None)
         if rel is None:
             rel = self.m.create_entity("IfcRelAssociatesClassification", GlobalId=ifcopenshell.guid.new(), RelatedObjects=elements, RelatingClassification=ref)
@@ -1984,7 +1998,7 @@ class _ChangeSet:
         def associated(e):
             return [r for r in (getattr(e, "HasAssociations", None) or ()) if r.is_a("IfcRelAssociatesClassification") and matches(r.RelatingClassification)]
         removed = typed = 0
-        for e in self.elements(op):
+        for e in self.classifiable(op):
             rels = associated(e)
             if not rels:
                 import ifcopenshell.util.element as el
@@ -2007,7 +2021,8 @@ class _ChangeSet:
             raise DataspatiumError("none of the elements has %s of %s" % (what, system))
 
     def op_assign(self, op):
-        """A storey, a material or both for elements. A stair's material also goes to its flights and landings (decision F84 a), the
+        """A storey, a material or both for elements. The spatial structure (site, building, storey, space, zone) and the project take
+        neither, and a type takes a material alone, since IFC contains only occurrences in a storey. A stair's material also goes to its flights and landings (decision F84 a), the
         parts create_stair makes without refs, unless the change set gives a part a material of its own, before or after; so the app's
         IDS Avfallshantering (AH-01) takes the stair in the same change set, and other materials on the parts come by their GlobalIds."""
         import ifcopenshell.api.material
@@ -2018,6 +2033,12 @@ class _ChangeSet:
         category = self.material_category(op, material)
         own = self._own_material
         elements = self.elements(op)
+        for e in elements:
+            label = "%s #%d %r" % (e.is_a(), e.id(), _ifc_text(getattr(e, "Name", None)) or "")
+            if self.spatial(e):
+                raise DataspatiumError("%s is part of the spatial structure: it is neither contained in a storey nor given a material (a space belongs to its storey through IfcRelAggregates)" % label)
+            if storey is not None and not e.is_a("IfcProduct"):
+                raise DataspatiumError("%s is not a product: only an occurrence is contained in a storey; give a type a material alone" % label)
         if material:
             own.update(e.id() for e in elements)
         for e in elements:

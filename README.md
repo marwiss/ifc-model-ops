@@ -50,6 +50,9 @@ for every program that models through them: buttons and the mouse, code and AI, 
   types: the class with the code, else the class of the name, else every class of the system. Only what the element itself is
   associated with goes; a class its type gives stays with the type, which a note names. A relationship left without objects is
   removed, and so is a class nothing else has; the system stays, as the project's.
+- **The spatial structure kept whole** (1.6.1): a class goes on elements, types and the spatial structure (the site, the building,
+  the storeys and the spaces, as Praxi wants), never on a resource such as a material, and `assign` gives the spatial structure
+  neither a storey nor a material and a type no storey, so no step can contain a storey in a storey.
 - **Next:** the AI tools, constants and the operation reference generated from the catalogue.
 
 Check the catalogue and the core from the repository's root (Python 3.11 or later; the tests that apply operations need

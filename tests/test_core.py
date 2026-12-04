@@ -526,6 +526,32 @@ class RemoveClassificationTest(unittest.TestCase):
         cs.apply([self.rm(["new-1"], "System A", code="21")])
         self.assertEqual(self.classes(model, cs, "new-1"), [])
 
+    def test_spatial_structure(self):
+        """The site, the building and a storey take classes, as Praxi wants; a material does not, and neither does assign put the
+        spatial structure in a storey or give it a material (1.6.1)."""
+        model = base_model()
+        cs = core.ChangeSet(model)
+        cs.apply(self.BASE)
+        site, building = model.by_type("IfcSite")[0], model.by_type("IfcBuilding")[0]
+        storey = model.by_type("IfcBuildingStorey")[0]
+        cs.apply([self.cls([site.id(), building.id(), storey.id()], "System C", "B1", "Residential building")])
+        cs.refs["site"], cs.refs["storey"] = site, storey
+        for ref in ("site", "storey"):
+            self.assertEqual(self.classes(model, cs, ref), [("System C", "B1", "Residential building")])
+        cs.apply([self.rm([storey.id()], "System C", code="B1")])
+        self.assertEqual(self.classes(model, cs, "storey"), [])
+        concrete = next(m for m in model.by_type("IfcMaterial") if m.Name == "Concrete")
+        for bad, words in ((self.cls([concrete.id()], "System C", "M1", "Concrete"), "is an IfcMaterial: a class goes on elements, types and the spatial structure"),
+                           ({"tool": "assign", "ids": [storey.id()], "storey": "Plan 1", "material": None}, "is part of the spatial structure"),
+                           ({"tool": "assign", "ids": [site.id()], "storey": None, "material": "Gravel"}, "is part of the spatial structure"),
+                           ({"tool": "assign", "ids": ["new-1"], "storey": "Plan 1", "material": None}, "only an occurrence is contained in a storey")):
+            with self.subTest(words):
+                with self.assertRaises(core.ModelOpsError) as caught:
+                    cs.apply([bad])
+                self.assertIn(words, str(caught.exception))
+        cs.apply([{"tool": "assign", "ids": ["new-1"], "storey": None, "material": "Concrete"}])
+        self.assertEqual(cs.findings()[1], 0, cs.findings()[0][:5])
+
     def test_refused(self):
         model = base_model()
         cs = core.ChangeSet(model)
