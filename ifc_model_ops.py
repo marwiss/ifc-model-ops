@@ -34,7 +34,7 @@ import sys
 import threading
 
 FORM = "dataspatium-tools/1"
-__version__ = "1.3.0"
+__version__ = "1.4.0"
 
 
 class ModelOpsError(Exception):
@@ -655,12 +655,14 @@ class _ChangeSet:
 
     MAX_CHANGESET_ID = 200
 
-    def __init__(self, model, changeset_id=None):
+    def __init__(self, model, changeset_id=None, history=None):
         import ifcopenshell.util.unit
         if changeset_id is not None and (not isinstance(changeset_id, str) or not changeset_id.strip()
                                          or len(changeset_id) > self.MAX_CHANGESET_ID):
             raise DataspatiumError("changeset_id must be a text of 1 to %d characters" % self.MAX_CHANGESET_ID)
         self.changeset_id = changeset_id  # with an id, the GlobalIds the steps make are derived from it (derived_global_id)
+        self.history = self.checked_history(history)  # with it, the change set's own owner history (stamp_history)
+        self._top_before = None  # the highest STEP id before the first apply: what is above it the change set made
         self.derived = []  # [step, n, GlobalId] of each GlobalId derived, in order
         self.steps_done = 0  # the steps applied so far, so that a second apply numbers its steps on from the first
         self._after_steps = 0  # the GlobalIds derived for step 0, the work after the steps, over every apply
@@ -5061,13 +5063,14 @@ class _ChangeSet:
             raise DataspatiumError("the change set must be a list of operations")
         if self.m.schema == "IFC2X3" and self.owner is None:
             raise DataspatiumError("the IFC2X3 file has no owner history to give new entities")
+        if self._top_before is None:
+            self._top_before = int(self.m.get_max_id() or 0)
         previous = self.owner_settings()
         try:
             self.apply_all(ops)
             mark = self.step_mark()
             with self.deriving(0):
                 self.finish()
-            self.step_log.append(self.step_record(mark, 0, None))
         finally:
             self.restore_owner_settings(previous)
         if self.owner is not None:
@@ -5075,6 +5078,101 @@ class _ChangeSet:
             for e in self.m.by_type("IfcRoot"):
                 if e.OwnerHistory is None:
                     e.OwnerHistory = self.owner
+        self.stamp_history()
+        self.step_log.append(self.step_record(mark, 0, None))
+
+    HISTORY_TEXT = 255
+
+    def checked_history(self, history):
+        """The change set's owner history as the host gives it, or None: {"application": {"identifier", "name", "version",
+        "developer"} (texts of 1 to HISTORY_TEXT characters), "time": seconds since 1970 (optional; the time of apply)}."""
+        if history is None:
+            return None
+        app = history.get("application") if isinstance(history, dict) else None
+        if not isinstance(app, dict) or any(not isinstance(app.get(k), str) or not app[k].strip() or len(app[k]) > self.HISTORY_TEXT
+                                            for k in ("identifier", "name", "version", "developer")):
+            raise DataspatiumError("history needs an application with identifier, name, version and developer, texts of 1 to %d characters" % self.HISTORY_TEXT)
+        when = history.get("time")
+        if when is not None and (isinstance(when, bool) or not isinstance(when, int) or when < 0):
+            raise DataspatiumError("history's time must be whole seconds since 1970")
+        return {"application": {k: app[k].strip() for k in ("identifier", "name", "version", "developer")}, "time": when}
+
+    def history_application(self):
+        """The IfcApplication of the history: the file's of the same identifier and version, else a new one, with its developer
+        organisation (the file's of the same identification, else a new one)."""
+        a = self.history["application"]
+        for x in self.m.by_type("IfcApplication"):
+            if x.ApplicationIdentifier == a["identifier"] and x.Version == a["version"]:
+                return x
+        developer = next((o for o in self.m.by_type("IfcOrganization") if o[0] == a["developer"]), None)
+        if developer is None:
+            developer = self.m.create_entity("IfcOrganization", a["developer"], a["developer"])  # Identification (Id in IFC2X3), Name
+        return self.m.create_entity("IfcApplication", developer, a["version"], a["name"], a["identifier"])
+
+    def neutral_user(self, organisation):
+        """The owning user that names no person: the person "user" (family name "User", no given name, no addresses) of the
+        application's developer, the file's own when it has it."""
+        def neutral(p):
+            return p[0] == "user" and p.FamilyName == "User" and not p.GivenName and not getattr(p, "Addresses", None)
+        for pao in self.m.by_type("IfcPersonAndOrganization"):
+            if neutral(pao.ThePerson) and pao.TheOrganization == organisation:
+                return pao
+        person = next((p for p in self.m.by_type("IfcPerson") if neutral(p)), None) or self.m.create_entity("IfcPerson", "user", "User")
+        return self.m.create_entity("IfcPersonAndOrganization", person, organisation)
+
+    def stamp_history(self):
+        """The change set's own owner history, when it was made with `history`. The IfcRoot instances it made share one
+        IfcOwnerHistory ADDED, with the change set's time as CreationDate and LastModifiedDate (IFC4's CorrectChangeAction wants the
+        latter). Each element it changed gets a MODIFIED copy of the history it had, one per history: the owning user, the owning
+        application and the creation date kept, the change set's time as LastModifiedDate and the application as
+        LastModifyingApplication. What is added, and a changed element without a history, is owned by the neutral user
+        (neutral_user), never by the person who made the change, so no personal data comes in. Histories nothing refers to any more
+        are removed, except the file's first, which IFC2X3 lends to new instances."""
+        if not self.history:
+            return
+        import time
+        now = int(self.history["time"] if self.history["time"] is not None else time.time())
+        app = self.history_application()
+        users = []
+
+        def user():
+            if not users:
+                users.append(self.neutral_user(app.ApplicationDeveloper))
+            return users[0]
+
+        old = {}
+        added = None
+        for e in self.m.by_type("IfcRoot"):
+            if e.id() <= self._top_before:
+                continue
+            if added is None:
+                added = self.m.create_entity("IfcOwnerHistory", OwningUser=user(), OwningApplication=app, State="READWRITE", ChangeAction="ADDED",
+                                             LastModifiedDate=now, LastModifyingApplication=app, CreationDate=now)
+            if e.OwnerHistory is not None and e.OwnerHistory != added:
+                old[e.OwnerHistory.id()] = e.OwnerHistory
+            e.OwnerHistory = added
+        modified = {}
+        for rec in list(self.changed.values()):
+            try:
+                e = self.m.by_id(rec["id"])
+            except RuntimeError:
+                continue
+            if e.id() <= 0 or e.id() > self._top_before or not e.is_a("IfcRoot"):
+                continue
+            was = e.OwnerHistory
+            key = was.id() if was is not None else 0
+            if key not in modified:
+                modified[key] = self.m.create_entity(
+                    "IfcOwnerHistory", OwningUser=was.OwningUser if was is not None else user(),
+                    OwningApplication=was.OwningApplication if was is not None else app, State="READWRITE", ChangeAction="MODIFIED",
+                    LastModifiedDate=now, LastModifyingApplication=app,
+                    CreationDate=was.CreationDate if was is not None and was.CreationDate is not None else now)
+            if was is not None:
+                old[was.id()] = was
+            e.OwnerHistory = modified[key]
+        for h in old.values():
+            if h != self.owner and h not in modified.values() and not self.m.get_total_inverses(h):
+                self.m.remove(h)
 
     def apply_all(self, ops):
         for i, op in enumerate(ops):

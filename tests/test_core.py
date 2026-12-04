@@ -291,6 +291,62 @@ class StepLogTest(unittest.TestCase):
         self.assertTrue(all(c != "IfcDocumentReference" for r in cs.step_log for c, _ in r["made"]))
 
 
+@unittest.skipUnless(HAS_IFCOPENSHELL, "needs IfcOpenShell")
+class HistoryTest(unittest.TestCase):
+    APP = {"identifier": "Prov", "name": "Provprogrammet", "version": "1.0", "developer": "Provbolaget"}
+
+    def test_owner_history_per_change_set(self):
+        """What a change set made shares one history ADDED, a changed element gets a MODIFIED copy of the one it had with its
+        creation date kept, the owner names no person, and the application and the user are made once."""
+        model = base_model()
+        cs = core.ChangeSet(model, history={"application": self.APP, "time": 1000})
+        cs.apply(DerivedGlobalIdTest.OPS)
+        walls = model.by_type("IfcWall")
+        added = {w.OwnerHistory for w in walls}
+        self.assertEqual(len(added), 1)
+        h = added.pop()
+        self.assertEqual((h.ChangeAction, h.CreationDate, h.LastModifiedDate, h.State), ("ADDED", 1000, 1000, "READWRITE"))
+        self.assertEqual((h.OwningApplication.ApplicationIdentifier, h.OwningApplication.Version), ("Prov", "1.0"))
+        person = h.OwningUser.ThePerson
+        self.assertEqual((person[0], person.FamilyName, person.GivenName), ("user", "User", None), "a neutral user, no person's name")
+        self.assertEqual(h.OwningUser.TheOrganization.Name, "Provbolaget")
+        rels = [r for r in model.by_type("IfcRelContainedInSpatialStructure") if r.id() > 0]
+        self.assertTrue(all(r.OwnerHistory == h for r in rels), "the relationships it made too")
+        self.assertIsNone(model.by_type("IfcProject")[0].OwnerHistory, "what was there before is not touched")
+        wall = walls[0]
+        cs2 = core.ChangeSet(model, history={"application": self.APP, "time": 2000})
+        cs2.apply([{"tool": "set_properties", "ids": [wall.GlobalId], "pset": "Pset_WallCommon", "properties": {"FireRating": "EI 60"}}])
+        m = wall.OwnerHistory
+        self.assertEqual((m.ChangeAction, m.CreationDate, m.LastModifiedDate), ("MODIFIED", 1000, 2000), "the creation date kept")
+        self.assertEqual(m.OwningUser, h.OwningUser)
+        self.assertEqual(sum(1 for w in walls if w.OwnerHistory == h), len(walls) - 1, "the other walls as they were")
+        self.assertEqual(len(model.by_type("IfcApplication")), 1)
+        self.assertEqual(len(model.by_type("IfcPerson")), 1)
+        pset = [r.RelatingPropertyDefinition for r in wall.IsDefinedBy if r.RelatingPropertyDefinition.Name == "Pset_WallCommon"][0]
+        self.assertEqual(pset.OwnerHistory, h, "the common set the first change set made keeps its history; the element tells the change")
+        self.assertTrue(all(model.get_total_inverses(x) for x in model.by_type("IfcOwnerHistory")), "no history left unused")
+        for x in model.by_type("IfcOwnerHistory"):
+            self.assertTrue(x.LastModifiedDate is not None or x.ChangeAction in (None, "NOTDEFINED", "NOCHANGE"), "IFC4's CorrectChangeAction")
+        import ifcopenshell.validate
+        logger = ifcopenshell.validate.json_logger()
+        # IfcOpenShell runs the schema's EXPRESS rules with pytest's assertion rewriting; without pytest the schema is checked.
+        ifcopenshell.validate.validate(model, logger, express_rules=importlib.util.find_spec("_pytest") is not None)
+        about = [x for x in logger.statements if isinstance(x, dict) and x.get("instance") is not None and x["instance"].is_a() in ("IfcOwnerHistory", "IfcPerson", "IfcApplication")]
+        self.assertEqual(about, [], "the histories hold IFC's rules")
+
+    def test_without_history_as_before(self):
+        model = base_model()
+        core.ChangeSet(model).apply(DerivedGlobalIdTest.OPS)
+        self.assertEqual(len(model.by_type("IfcOwnerHistory")), 0)
+
+    def test_history_checked(self):
+        for bad in ({"application": {}}, {"application": dict(self.APP, version="")}, {"application": self.APP, "time": -1},
+                    {"application": self.APP, "time": 1.5}, "x"):
+            with self.subTest(bad=bad):
+                with self.assertRaises(core.ModelOpsError):
+                    core.ChangeSet(base_model(), history=bad)
+
+
 def _is_guard(e):
     return core._ifc_is_guard(e)
 

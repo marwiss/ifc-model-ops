@@ -35,6 +35,10 @@ for every program that models through them: buttons and the mouse, code and AI, 
   (step 0): the rooted classes it made (objects, types, relationships, property sets) and the resources (geometry, placements,
   values), with counts, and the STEP ids of the elements it created, changed and deleted. A client shows it beside each step, so
   that a person can see the model being written the standard's way.
+- **An owner history per change set** (1.4.0): with `ChangeSet(model, history={"application": {...}, "time": …})` what the change
+  set made shares one IfcOwnerHistory ADDED, and each element it changed gets a MODIFIED copy of the history it had, with the
+  creation date kept. The owning user names no person (the person "user" of the application's developer), so no personal data
+  comes into the model. Without `history` nothing changes.
 - **Next:** the AI tools, constants and the operation reference generated from the catalogue.
 
 Check the catalogue and the core from the repository's root (Python 3.11 or later; the tests that apply operations need
