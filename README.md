@@ -17,13 +17,18 @@ for every program that models through them: buttons and the mouse, code and AI, 
 
 ## Status
 
-The catalogue is here: `model-ops.json`, version 1.0.0, with the 16 operations of `dataspatium-tools/1` as
-[Dataspatium](https://github.com/marwiss/Dataspatium), the browser client, and [Dataregium](https://github.com/marwiss/Dataregium),
-the OpenCDE server, apply them today. Each operation has the schema of the operation in a change set, the schema of the AI tool's
-arguments beside it, the limits and value lists it is checked against, and examples made by running the client's own code.
-The core moves here next.
+- **The catalogue** is `model-ops.json`, version 1.0.0, with the 16 operations of `dataspatium-tools/1` as
+  [Dataspatium](https://github.com/marwiss/Dataspatium), the browser client, and [Dataregium](https://github.com/marwiss/Dataregium),
+  the OpenCDE server, apply them today. Each operation has the schema of the operation in a change set, the schema of the AI tool's
+  arguments beside it, the limits and value lists it is checked against, and examples made by running the client's own code.
+- **The core** is `ifc_model_ops.py`: the change set (`ChangeSet`), the topology of the walls (`topology`) and the guard of the
+  STEP ids, moved here from Dataspatium's `python/dataspatium.py`. It checks the catalogue's limits itself, so a client that skips
+  the validator is held to them too. Dataspatium runs it in the browser (IfcOpenShell 0.9.1 in Pyodide), and Dataregium has a copy
+  taken earlier (IfcOpenShell 0.9.0.post1).
+- **Next:** derived GlobalIds, the conformance cases with a reference house, and the operations from Python (`dm_changeset`).
 
-Check the catalogue from the repository's root (Python 3.11 or later, standard library only):
+Check the catalogue and the core from the repository's root (Python 3.11 or later; the tests that apply operations need
+IfcOpenShell and are skipped without it):
 
     python -I tools/check_catalogue.py
     python -I -m unittest discover -s tests

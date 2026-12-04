@@ -30,7 +30,7 @@
     "max_ids": {
       "value": 500,
       "unit": "count",
-      "applies": "validator",
+      "applies": "both",
       "where": "ids of set_properties, set_classification, assign, transform_elements and delete_elements"
     },
     "text_length": {
@@ -69,7 +69,7 @@
       "applies": "both",
       "where": "set_responsible_party: organization, user_role, designation, contact_role and contact_person"
     },
-    "max_rooms": {"value": 200, "unit": "count", "applies": "validator", "where": "create_spaces: rooms"},
+    "max_rooms": {"value": 200, "unit": "count", "applies": "both", "where": "create_spaces: rooms"},
     "min_outline_corners": {
       "value": 3,
       "unit": "count",
@@ -79,13 +79,13 @@
     "max_outline": {
       "value": 500,
       "unit": "count",
-      "applies": "validator",
+      "applies": "both",
       "where": "create_element: the corners of shape.outline"
     },
     "min_wall_length": {
       "value": 0.01,
       "unit": "m",
-      "applies": "validator",
+      "applies": "both",
       "where": "create_wall and edit_element: from start to end"
     },
     "type_tolerance": {
@@ -98,7 +98,7 @@
     "max_layers_thickness": {
       "value": 5,
       "unit": "m",
-      "applies": "validator",
+      "applies": "both",
       "where": "define_type: the layers' thicknesses together"
     },
     "fill_min_size": {
@@ -173,7 +173,7 @@
       "applies": "both",
       "where": "create_roof: the bounding box of the outline, or of the storey's walls, along x and along y"
     },
-    "max_depth": {"value": 200, "unit": "m", "applies": "validator", "where": "create_element: shape.depth"},
+    "max_depth": {"value": 200, "unit": "m", "applies": "both", "where": "create_element: shape.depth"},
     "min_risers": {
       "value": 2,
       "unit": "count",
@@ -195,7 +195,7 @@
     "curtain_max_height": {
       "value": 200,
       "unit": "m",
-      "applies": "validator",
+      "applies": "both",
       "where": "create_element for an IfcCurtainWall: curtain.height"
     },
     "curtain_max_bays": {
