@@ -159,5 +159,89 @@ class CoreTest(unittest.TestCase):
         self.assertFalse(storey["closed"])
 
 
+@unittest.skipUnless(HAS_IFCOPENSHELL, "IfcOpenShell is not installed")
+class DerivedGlobalIdTest(unittest.TestCase):
+    OPS = [{"tool": "create_storeys_and_grid", "storeys": [{"name": "Plan 1", "elevation": 0}], "grid": None}] + [
+        {"tool": "create_wall", "storey": "Plan 1", "start": a, "end": b, "thickness": 0.2, "height": 3}
+        for a, b in (([0, 0], [6, 0]), ([6, 0], [6, 4]), ([6, 4], [0, 4]), ([0, 4], [0, 0]))]
+
+    def made(self, changeset_id=None, model=None):
+        model = model or base_model()
+        cs = core.ChangeSet(model, changeset_id=changeset_id)
+        cs.apply(self.OPS)
+        return model, cs
+
+    def test_formula(self):
+        """SHA-256 of '<id>:<step>:<n>', its first 128 bits with the bits of a UUID version 8, compressed."""
+        import hashlib
+        import uuid
+        import ifcopenshell.guid
+        g = core.derived_global_id("cs-1", 2, 3)
+        u = uuid.UUID(ifcopenshell.guid.expand(g))
+        self.assertEqual((u.version, u.variant), (8, uuid.RFC_4122))
+        digest = hashlib.sha256(b"cs-1:2:3").digest()[:16]
+        self.assertEqual(u.bytes[:6] + u.bytes[7:8] + u.bytes[9:], digest[:6] + digest[7:8] + digest[9:])
+        self.assertEqual((u.bytes[6] & 0x0F, u.bytes[8] & 0x3F), (digest[6] & 0x0F, digest[8] & 0x3F))
+        self.assertNotEqual(g, core.derived_global_id("cs-1", 2, 4))
+        self.assertNotEqual(g, core.derived_global_id("cs-2", 2, 3))
+
+    def test_same_steps_same_global_ids(self):
+        """The same steps on two bases give the same GlobalIds, all of them derived; without an id they are random."""
+        a, b = self.made("cs-1")[1], self.made("cs-1")[1]
+        self.assertTrue(a.global_ids())
+        self.assertEqual(a.global_ids(), b.global_ids())
+        self.assertEqual([x[:2] for x in a.global_ids()][:2], [[1, 1], [1, 2]], "counted from 1")
+        self.assertTrue(any(x[0] == 0 for x in a.global_ids()), "the work after the steps is step 0")
+        model, c = self.made(None)
+        self.assertEqual(c.derived, [])
+        self.assertFalse({x[3] for x in a.global_ids()} & {e.GlobalId for e in model.by_type("IfcRoot")})
+
+    def test_refused_when_the_model_has_it(self):
+        """The same change set applied again to its own result is refused at its first GlobalId, which the error names, also
+        when the GlobalId is made by the work after the steps."""
+        model, cs = self.made("cs-1")
+        with self.assertRaises(core.ModelOpsError) as caught:
+            core.ChangeSet(model, changeset_id="cs-1").apply(self.OPS)
+        self.assertEqual(caught.exception.global_id, next(x[3] for x in cs.global_ids() if x[0] == 2))
+        self.assertRegex(str(caught.exception), r"^step 2 \(create_wall\): the GlobalId ")
+        import ifcopenshell.guid
+        again = core.ChangeSet(model, changeset_id="cs-1")
+        again.join_walls = lambda: ifcopenshell.guid.new()  # a join made after the steps, as cs-1 made its first
+        with self.assertRaises(core.ModelOpsError) as caught:
+            again.apply([])
+        self.assertEqual(caught.exception.global_id, next(x[3] for x in cs.global_ids() if x[0] == 0))
+        self.assertEqual(again.notes, [], "refused, not noted")
+        self.made("cs-2", model)
+
+    def test_only_the_applying_thread(self):
+        """Outside the steps, and in another thread during a step, ifcopenshell.guid.new gives random GlobalIds."""
+        import threading
+        import ifcopenshell.guid
+        seen = []
+        original = core._ChangeSet.op_create_wall
+
+        def wall(cs, op):
+            t = threading.Thread(target=lambda: seen.append(ifcopenshell.guid.new()))
+            t.start()
+            t.join()
+            return original(cs, op)
+
+        core._ChangeSet.op_create_wall = wall
+        try:
+            cs = self.made("cs-1")[1]
+        finally:
+            core._ChangeSet.op_create_wall = original
+        self.assertEqual(len(seen), 4)
+        self.assertFalse(set(seen) & {x[3] for x in cs.global_ids()})
+        self.assertEqual(cs.global_ids(), self.made("cs-1")[1].global_ids())
+        self.assertNotEqual(ifcopenshell.guid.new(), ifcopenshell.guid.new())
+
+    def test_id_checked(self):
+        for bad in ("", " ", "x" * 201, 7):
+            with self.subTest(repr(bad)[:12]):
+                with self.assertRaises(core.ModelOpsError):
+                    core.ChangeSet(base_model(), changeset_id=bad)
+
+
 if __name__ == "__main__":
     unittest.main()

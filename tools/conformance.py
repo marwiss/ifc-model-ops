@@ -64,6 +64,9 @@ def check(case, checker, cat):
     missing = [k for k in CASE_KEYS if k not in case]
     if missing:
         return ["missing " + ", ".join(missing)]
+    cid = case.get("changeset_id")
+    if cid is not None and (not isinstance(cid, str) or not cid.strip() or len(cid) > 200):
+        out.append("changeset_id must be a text of 1 to 200 characters")
     if case["form"] != cat["form"]:
         out.append("form %r is not the catalogue's %r" % (case["form"], cat["form"]))
     ops = {op["name"]: op for op in cat["operations"]}
@@ -94,16 +97,19 @@ def check(case, checker, cat):
 
 
 def apply(case):
-    """The facts the core gives for a case's steps on its base."""
+    """The facts the core gives for a case's steps on its base, with the GlobalIds derived when the case has a change set id."""
     sys.path.insert(0, str(ROOT))
     import ifc_model_ops as core
     model = core.new_model(**case["base"])
-    cs = core.ChangeSet(model)
+    cs = core.ChangeSet(model, changeset_id=case.get("changeset_id"))
     cs.apply(case["steps"])
     findings, errors = cs.findings()
     if errors:
         raise core.ModelOpsError("the schema check finds %d errors: %s" % (errors, findings[:3]))
-    return core.facts(model)
+    got = core.facts(model)
+    if case.get("changeset_id") is not None:
+        got["global_ids"] = cs.global_ids()
+    return got
 
 
 def compare(expected, got, where="facts"):

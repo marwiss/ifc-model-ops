@@ -28,7 +28,10 @@ for every program that models through them: buttons and the mouse, code and AI, 
 - **The conformance cases** are in `conformance/`: a base model, steps and the facts expected, which every copy of the core must
   give on any version of IfcOpenShell. The first is Provhuset, the reference house: two storeys, typed walls, slabs, a gable roof,
   doors, windows, rooms, classification and a map conversion. The core makes the base (`new_model`) and the facts (`facts`).
-- **Next:** derived GlobalIds, and the AI tools, constants and the operation reference generated from the catalogue.
+- **Derived GlobalIds:** a change set with an id (`ChangeSet(model, changeset_id=…)`) gives each new GlobalId from the id, the
+  step and the GlobalId's number in the step, so that the preview, a replay and the server give an element the same GlobalId; one
+  the model holds already is refused. The formula is in `conformance/README.md` and is proposed to Dataregium as its ADR 0036.
+- **Next:** the AI tools, constants and the operation reference generated from the catalogue.
 
 Check the catalogue and the core from the repository's root (Python 3.11 or later; the tests that apply operations need
 IfcOpenShell and are skipped without it):

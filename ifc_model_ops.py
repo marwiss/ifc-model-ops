@@ -18,6 +18,8 @@ and writes it. IfcOpenShell is imported where it is used, so the module imports 
   (``unread_walls``) by GlobalId.
 - ``_ifc_hold_ids`` and ``_ifc_keep_guard`` keep the STEP ids of a document across versions: an IfcDocumentReference named
   StepIdGuard holds the highest id the document has had, so that a deleted instance's id is never given to another.
+- ``ChangeSet(model, changeset_id=…)`` derives the GlobalIds its steps make from the id (``derived_global_id``), so that the same
+  steps give the same GlobalIds wherever they run; a derived GlobalId the model holds already is refused.
 - ``new_model()`` is a new model as a client starts one, and ``facts(model)`` the facts of a model that the conformance cases
   compare (conformance/README.md): what every copy of the core must give for the same steps, on any version of IfcOpenShell.
 
@@ -29,9 +31,10 @@ and Dataregium names the proposer in the owner histories (``owner_settings``).
 
 import math
 import sys
+import threading
 
 FORM = "dataspatium-tools/1"
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 
 
 class ModelOpsError(Exception):
@@ -39,6 +42,39 @@ class ModelOpsError(Exception):
 
 
 DataspatiumError = ModelOpsError  # the name the core's code, and the hosts' code before the core moved here, catch it by
+
+
+# Derived GlobalIds (proposed to Dataregium for ADR 0036): a change set with an id gives every GlobalId its steps make from the id,
+# the step's number and the GlobalId's number within the step, so that the preview, a replay and the server give the same element
+# the same GlobalId (Praxi: a GlobalId stays). IfcOpenShell's API takes its GlobalIds from ifcopenshell.guid.new when it is called,
+# and so does the core: while such a change set applies a step, that function hands out the derived GlobalIds in the thread that
+# applies it, and random ones in every other thread and outside the steps.
+_GUIDS = threading.local()
+
+
+def derived_global_id(changeset_id, step, n):
+    """The n-th GlobalId that step ``step`` of the change set ``changeset_id`` makes, both counted from 1 (step 0 is the work after
+    the steps, such as the walls' joins): the first 128 bits of the SHA-256 of ``'<changeset_id>:<step>:<n>'`` in UTF-8, with the
+    version and variant bits of a UUID version 8 (RFC 9562), compressed as IFC's GlobalId."""
+    import hashlib
+    import ifcopenshell.guid
+    b = bytearray(hashlib.sha256(("%s:%d:%d" % (changeset_id, step, n)).encode("utf-8")).digest()[:16])
+    b[6] = (b[6] & 0x0F) | 0x80
+    b[8] = (b[8] & 0x3F) | 0x80
+    return ifcopenshell.guid.compress(b.hex())
+
+
+def _guid_new():
+    take = getattr(_GUIDS, "take", None)
+    return take() if take is not None else _guid_new.random()
+
+
+def _guid_hold():
+    """Put _guid_new in the place of ifcopenshell.guid.new, once; it calls the function it replaced for random GlobalIds."""
+    import ifcopenshell.guid
+    if ifcopenshell.guid.new is not _guid_new:
+        _guid_new.random = ifcopenshell.guid.new
+        ifcopenshell.guid.new = _guid_new
 
 
 def _is_na(v):
@@ -617,8 +653,17 @@ class _ChangeSet:
     MIN_WALL = 0.01
     GUID_CHARS = frozenset("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$")  # IFC's base 64
 
-    def __init__(self, model):
+    MAX_CHANGESET_ID = 200
+
+    def __init__(self, model, changeset_id=None):
         import ifcopenshell.util.unit
+        if changeset_id is not None and (not isinstance(changeset_id, str) or not changeset_id.strip()
+                                         or len(changeset_id) > self.MAX_CHANGESET_ID):
+            raise DataspatiumError("changeset_id must be a text of 1 to %d characters" % self.MAX_CHANGESET_ID)
+        self.changeset_id = changeset_id  # with an id, the GlobalIds the steps make are derived from it (derived_global_id)
+        self.derived = []  # [step, n, GlobalId] of each GlobalId derived, in order
+        self.steps_done = 0  # the steps applied so far, so that a second apply numbers its steps on from the first
+        self._after_steps = 0  # the GlobalIds derived for step 0, the work after the steps, over every apply
         self.m = model
         try:
             self.scale = float(ifcopenshell.util.unit.calculate_unit_scale(model) or 1.0)  # metres per file unit
@@ -4177,6 +4222,8 @@ class _ChangeSet:
             try:
                 step()
             except Exception as exc:
+                if getattr(exc, "global_id", None):
+                    raise  # a derived GlobalId the model holds already refuses the change set, not this part of it
                 self.notes.append("%s could not be made: %s: %s" % (what, type(exc).__name__, exc))
         self.finish_properties()
 
@@ -5014,7 +5061,8 @@ class _ChangeSet:
         previous = self.owner_settings()
         try:
             self.apply_all(ops)
-            self.finish()
+            with self.deriving(0):
+                self.finish()
         finally:
             self.restore_owner_settings(previous)
         if self.owner is not None:
@@ -5030,11 +5078,68 @@ class _ChangeSet:
             if fn is None:
                 raise DataspatiumError("step %d: unknown operation %r" % (i + 1, name))
             try:
-                fn(op)
+                with self.deriving(self.steps_done + 1):
+                    fn(op)
             except DataspatiumError as exc:
-                raise DataspatiumError("step %d (%s): %s" % (i + 1, name, exc))
+                exc.args = ("step %d (%s): %s" % (i + 1, name, exc),)  # the same error, so that its global_id stays
+                raise
             except Exception as exc:
                 raise DataspatiumError("step %d (%s): %s: %s" % (i + 1, name, type(exc).__name__, exc))
+            self.steps_done += 1
+
+    def deriving(self, step):
+        """While the block runs, the GlobalIds made in this thread are derived for the step (derived_global_id), when the change
+        set has an id; a derived GlobalId the model already has is refused with a ModelOpsError whose ``global_id`` names it."""
+        cs = self
+
+        class Deriving:
+            def __enter__(self):
+                self.previous = getattr(_GUIDS, "take", None)
+                if cs.changeset_id is not None:
+                    _guid_hold()
+                    _GUIDS.take = cs.taker(step)
+
+            def __exit__(self, *exc):
+                _GUIDS.take = self.previous
+                return False
+
+        return Deriving()
+
+    def taker(self, step):
+        count = [0]
+
+        def take():
+            if step == 0:
+                self._after_steps += 1
+                n = self._after_steps
+            else:
+                count[0] += 1
+                n = count[0]
+            g = derived_global_id(self.changeset_id, step, n)
+            try:
+                taken = self.m.by_guid(g) is not None
+            except Exception:
+                taken = False
+            if taken:
+                exc = DataspatiumError("the GlobalId %s that this step derives from the change set id %r is in the model already: "
+                                       "the change set was applied to it before" % (g, self.changeset_id))
+                exc.global_id = g
+                raise exc
+            self.derived.append([step, n, g])
+            return g
+        return take
+
+    def global_ids(self):
+        """The GlobalIds the change set derived, as [step, n, class, GlobalId], where the class is None for one the model does not
+        hold (made and then not used)."""
+        out = []
+        for step, n, g in self.derived:
+            try:
+                e = self.m.by_guid(g)
+            except Exception:
+                e = None
+            out.append([step, n, e.is_a() if e is not None else None, g])
+        return out
 
     def findings(self, limit=50):
         """The schema check of the whole model: (findings, number of errors)."""
@@ -5733,4 +5838,5 @@ def facts(model, digits=3):
 # The names above keep the wheel's, so that each copy of the core is a diff away from the others. These are the ones to use.
 ChangeSet = _ChangeSet
 topology = _ifc_topology
-__all__ = ["FORM", "__version__", "ModelOpsError", "DataspatiumError", "ChangeSet", "topology", "new_model", "facts", "FACT_CLASSES"]
+__all__ = ["FORM", "__version__", "ModelOpsError", "DataspatiumError", "ChangeSet", "topology", "new_model", "facts", "FACT_CLASSES",
+           "derived_global_id"]

@@ -21,12 +21,19 @@ A case is a JSON file in this folder with these keys:
 | `steps` | The operations as a change set holds them, in order, each a JSON object with the operation's name as `tool`. The core applies these. |
 | `made_with` | The versions of the core, IfcOpenShell and Python the facts were written with. |
 | `facts` | What the core's `facts()` gives for the model after the steps. |
+| `changeset_id` | Optional: the change set's id, from which the core derives the GlobalIds the steps make (below). With it the facts also hold `global_ids`. |
 
 The facts are the classes and how many of each, the storeys and the grid, the elements with their storey, type, material, quantities
 and properties, the types, the rooms with what bounds them, the openings and what fills them, the classification and the place on
 earth. Lengths are metres, areas square metres, volumes cubic metres and angles degrees, rounded to thousandths, and every list is
-sorted. Two numbers are the same when they lie within 0.0015 of each other. The GlobalIds are left out until new GlobalIds are
-derived from the change set and the step.
+sorted. Two numbers are the same when they lie within 0.0015 of each other.
+
+The GlobalIds of the base are random, and so are those of a change set without an id, so `facts()` leaves them out. A case with a
+`changeset_id` is applied with `ChangeSet(model, changeset_id=…)`, and its facts add `global_ids`: each GlobalId the change set
+derived, in the order it was made, as `[step, n, class, GlobalId]`. It is the n-th GlobalId of the step, both counted from 1, and
+step 0 is the work after the steps (the walls' joins, the quantities and the space boundaries). The GlobalId is the first 128 bits
+of the SHA-256 of `<changeset_id>:<step>:<n>` in UTF-8, with the version and variant bits of a UUID version 8 (RFC 9562),
+compressed as IFC's GlobalId (`derived_global_id`). The same steps on the same base must give the same GlobalIds wherever they run.
 
 ## Running the cases
 
