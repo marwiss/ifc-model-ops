@@ -1,0 +1,2189 @@
+{
+ "form": "dataspatium-tools/1",
+ "catalogue": "1.0.0",
+ "name": "provhuset",
+ "title": "Provhuset, the reference house",
+ "description": "A two-storey house of 10 by 8 metres on a made-up lot near Lund: a grid, a wall type with three layers for the outer walls and one for the inner, a slab type, the walls of both storeys with an inner wall each, two floor slabs, a gable roof, a door and windows in the outer walls and a door in each inner wall, two rooms on each storey, the walls classified in an example system, two properties on the outer walls, and the site with its map conversion to SWEREF 99 TM with RH 2000 heights (EPSG:5845). It grows with the phases of the modelling.",
+ "base": {
+  "schema": "IFC4X3_ADD2"
+ },
+ "calls": [
+  [
+   "create_storeys_and_grid",
+   {
+    "storeys": [
+     {
+      "name": "Plan 1",
+      "elevation": 0,
+      "description": "Plan 1 (Entrance)",
+      "long_name": null
+     },
+     {
+      "name": "Plan 2",
+      "elevation": 3,
+      "description": null,
+      "long_name": null
+     }
+    ],
+    "grid": {
+     "x_spacing": 5,
+     "x_count": 2,
+     "y_spacing": 4,
+     "y_count": 2
+    }
+   }
+  ],
+  [
+   "define_type",
+   {
+    "kind": "wall",
+    "name": "YV1",
+    "predefined_type": "SOLIDWALL",
+    "layers": [
+     {
+      "material": "Render",
+      "thickness": 0.02,
+      "category": null,
+      "role": "outer_finish"
+     },
+     {
+      "material": "Mineral wool",
+      "thickness": 0.17,
+      "category": null,
+      "role": "insulation"
+     },
+     {
+      "material": "Concrete",
+      "thickness": 0.15,
+      "category": "concrete",
+      "role": "load_bearing"
+     }
+    ]
+   }
+  ],
+  [
+   "define_type",
+   {
+    "kind": "wall",
+    "name": "IV1",
+    "predefined_type": "PARTITIONING",
+    "layers": [
+     {
+      "material": "Gypsum board",
+      "thickness": 0.013,
+      "category": "gypsum",
+      "role": "inner_finish"
+     },
+     {
+      "material": "Timber stud",
+      "thickness": 0.07,
+      "category": "wood",
+      "role": null
+     },
+     {
+      "material": "Gypsum board",
+      "thickness": 0.013,
+      "category": "gypsum",
+      "role": "inner_finish"
+     }
+    ]
+   }
+  ],
+  [
+   "define_type",
+   {
+    "kind": "slab",
+    "name": "BJ1",
+    "predefined_type": "FLOOR",
+    "layers": [
+     {
+      "material": "Concrete",
+      "thickness": 0.25,
+      "category": "concrete",
+      "role": "load_bearing"
+     }
+    ]
+   }
+  ],
+  [
+   "create_wall",
+   {
+    "storey": "Plan 1",
+    "start": [
+     0,
+     0
+    ],
+    "end": [
+     10,
+     0
+    ],
+    "height": 2.75,
+    "name": "Plan 1 S",
+    "type": "new-1",
+    "load_bearing": true,
+    "status": "NEW"
+   }
+  ],
+  [
+   "create_wall",
+   {
+    "storey": "Plan 1",
+    "start": [
+     10,
+     0
+    ],
+    "end": [
+     10,
+     8
+    ],
+    "height": 2.75,
+    "name": "Plan 1 E",
+    "type": "new-1",
+    "load_bearing": true,
+    "status": "NEW"
+   }
+  ],
+  [
+   "create_wall",
+   {
+    "storey": "Plan 1",
+    "start": [
+     10,
+     8
+    ],
+    "end": [
+     0,
+     8
+    ],
+    "height": 2.75,
+    "name": "Plan 1 N",
+    "type": "new-1",
+    "load_bearing": true,
+    "status": "NEW"
+   }
+  ],
+  [
+   "create_wall",
+   {
+    "storey": "Plan 1",
+    "start": [
+     0,
+     8
+    ],
+    "end": [
+     0,
+     0
+    ],
+    "height": 2.75,
+    "name": "Plan 1 W",
+    "type": "new-1",
+    "load_bearing": true,
+    "status": "NEW"
+   }
+  ],
+  [
+   "create_wall",
+   {
+    "storey": "Plan 1",
+    "start": [
+     6,
+     0
+    ],
+    "end": [
+     6,
+     8
+    ],
+    "height": 2.75,
+    "name": "Plan 1 inner",
+    "type": "new-2",
+    "partition": true,
+    "status": "NEW"
+   }
+  ],
+  [
+   "create_wall",
+   {
+    "storey": "Plan 2",
+    "start": [
+     0,
+     0
+    ],
+    "end": [
+     10,
+     0
+    ],
+    "height": 2.75,
+    "name": "Plan 2 S",
+    "type": "new-1",
+    "load_bearing": true,
+    "status": "NEW"
+   }
+  ],
+  [
+   "create_wall",
+   {
+    "storey": "Plan 2",
+    "start": [
+     10,
+     0
+    ],
+    "end": [
+     10,
+     8
+    ],
+    "height": 2.75,
+    "name": "Plan 2 E",
+    "type": "new-1",
+    "load_bearing": true,
+    "status": "NEW"
+   }
+  ],
+  [
+   "create_wall",
+   {
+    "storey": "Plan 2",
+    "start": [
+     10,
+     8
+    ],
+    "end": [
+     0,
+     8
+    ],
+    "height": 2.75,
+    "name": "Plan 2 N",
+    "type": "new-1",
+    "load_bearing": true,
+    "status": "NEW"
+   }
+  ],
+  [
+   "create_wall",
+   {
+    "storey": "Plan 2",
+    "start": [
+     0,
+     8
+    ],
+    "end": [
+     0,
+     0
+    ],
+    "height": 2.75,
+    "name": "Plan 2 W",
+    "type": "new-1",
+    "load_bearing": true,
+    "status": "NEW"
+   }
+  ],
+  [
+   "create_wall",
+   {
+    "storey": "Plan 2",
+    "start": [
+     6,
+     0
+    ],
+    "end": [
+     6,
+     8
+    ],
+    "height": 2.75,
+    "name": "Plan 2 inner",
+    "type": "new-2",
+    "partition": true,
+    "status": "NEW"
+   }
+  ],
+  [
+   "create_slab",
+   {
+    "storey": "Plan 1",
+    "outline": [
+     [
+      0,
+      0
+     ],
+     [
+      10,
+      0
+     ],
+     [
+      10,
+      8
+     ],
+     [
+      0,
+      8
+     ]
+    ],
+    "name": "Floor Plan 1",
+    "type": "new-3",
+    "load_bearing": true
+   }
+  ],
+  [
+   "create_slab",
+   {
+    "storey": "Plan 2",
+    "outline": [
+     [
+      0,
+      0
+     ],
+     [
+      10,
+      0
+     ],
+     [
+      10,
+      8
+     ],
+     [
+      0,
+      8
+     ]
+    ],
+    "name": "Floor Plan 2",
+    "type": "new-3",
+    "load_bearing": true
+   }
+  ],
+  [
+   "create_roof",
+   {
+    "storey": "Plan 2",
+    "shape": "gable",
+    "outline": null,
+    "pitch": 30,
+    "overhang": 0.4,
+    "thickness": 0.25,
+    "ridge": "x",
+    "name": "Roof",
+    "status": "NEW"
+   }
+  ],
+  [
+   "create_opening",
+   {
+    "wall_id": "new-4",
+    "offset": 2,
+    "width": 1.0,
+    "height": 2.1,
+    "sill": 0,
+    "fill": "door",
+    "name": "Entrance door"
+   }
+  ],
+  [
+   "create_opening",
+   {
+    "wall_id": "new-4",
+    "offset": 7,
+    "width": 1.2,
+    "height": 1.2,
+    "sill": 0.9,
+    "fill": "window",
+    "name": "Window 1 S"
+   }
+  ],
+  [
+   "create_opening",
+   {
+    "wall_id": "new-5",
+    "offset": 3,
+    "width": 1.2,
+    "height": 1.2,
+    "sill": 0.9,
+    "fill": "window",
+    "name": "Window 1 E"
+   }
+  ],
+  [
+   "create_opening",
+   {
+    "wall_id": "new-6",
+    "offset": 2,
+    "width": 1.2,
+    "height": 1.2,
+    "sill": 0.9,
+    "fill": "window",
+    "name": "Window 1 N1"
+   }
+  ],
+  [
+   "create_opening",
+   {
+    "wall_id": "new-6",
+    "offset": 6.8,
+    "width": 1.2,
+    "height": 1.2,
+    "sill": 0.9,
+    "fill": "window",
+    "name": "Window 1 N2"
+   }
+  ],
+  [
+   "create_opening",
+   {
+    "wall_id": "new-7",
+    "offset": 3,
+    "width": 1.2,
+    "height": 1.2,
+    "sill": 0.9,
+    "fill": "window",
+    "name": "Window 1 W"
+   }
+  ],
+  [
+   "create_opening",
+   {
+    "wall_id": "new-8",
+    "offset": 5,
+    "width": 0.9,
+    "height": 2.1,
+    "sill": 0,
+    "fill": "door",
+    "name": "Inner door 1"
+   }
+  ],
+  [
+   "create_opening",
+   {
+    "wall_id": "new-9",
+    "offset": 3,
+    "width": 1.2,
+    "height": 1.2,
+    "sill": 0.9,
+    "fill": "window",
+    "name": "Window 2 S"
+   }
+  ],
+  [
+   "create_opening",
+   {
+    "wall_id": "new-10",
+    "offset": 4,
+    "width": 1.2,
+    "height": 1.2,
+    "sill": 0.9,
+    "fill": "window",
+    "name": "Window 2 E"
+   }
+  ],
+  [
+   "create_opening",
+   {
+    "wall_id": "new-11",
+    "offset": 3,
+    "width": 1.2,
+    "height": 1.2,
+    "sill": 0.9,
+    "fill": "window",
+    "name": "Window 2 N"
+   }
+  ],
+  [
+   "create_opening",
+   {
+    "wall_id": "new-13",
+    "offset": 5,
+    "width": 0.9,
+    "height": 2.1,
+    "sill": 0,
+    "fill": "door",
+    "name": "Inner door 2"
+   }
+  ],
+  [
+   "create_spaces",
+   {
+    "storey": "Plan 1",
+    "height": null,
+    "rooms": [
+     {
+      "at": [
+       3,
+       4
+      ],
+      "index": null,
+      "name": "Living room",
+      "long_name": null,
+      "number": "101",
+      "room_type": "Living room"
+     },
+     {
+      "at": [
+       8,
+       4
+      ],
+      "index": null,
+      "name": "Kitchen",
+      "long_name": "Kitchen and dining",
+      "number": "102",
+      "room_type": "Kitchen"
+     }
+    ]
+   }
+  ],
+  [
+   "create_spaces",
+   {
+    "storey": "Plan 2",
+    "height": null,
+    "rooms": [
+     {
+      "at": [
+       3,
+       4
+      ],
+      "index": null,
+      "name": "Bedroom 1",
+      "long_name": null,
+      "number": "201",
+      "room_type": "Bedroom"
+     },
+     {
+      "at": [
+       8,
+       4
+      ],
+      "index": null,
+      "name": "Bedroom 2",
+      "long_name": null,
+      "number": "202",
+      "room_type": "Bedroom"
+     }
+    ]
+   }
+  ],
+  [
+   "set_classification",
+   {
+    "ids": [
+     "new-4",
+     "new-5",
+     "new-6",
+     "new-7",
+     "new-9",
+     "new-10",
+     "new-11",
+     "new-12"
+    ],
+    "system": "Example system",
+    "code": "21.10",
+    "name": "Outer walls",
+    "uri": "https://example.org/classes/21.10",
+    "edition": "2024",
+    "source": "Example publisher",
+    "dictionary_uri": "https://example.org/classes"
+   }
+  ],
+  [
+   "set_classification",
+   {
+    "ids": [
+     "new-8",
+     "new-13"
+    ],
+    "system": "Example system",
+    "code": "22.10",
+    "name": "Inner walls",
+    "uri": "https://example.org/classes/22.10",
+    "edition": "2024",
+    "source": "Example publisher",
+    "dictionary_uri": "https://example.org/classes"
+   }
+  ],
+  [
+   "set_properties",
+   {
+    "ids": [
+     "new-4",
+     "new-5",
+     "new-6",
+     "new-7",
+     "new-9",
+     "new-10",
+     "new-11",
+     "new-12"
+    ],
+    "pset": "Pset_WallCommon",
+    "properties": [
+     {
+      "name": "FireRating",
+      "value": "EI 60"
+     },
+     {
+      "name": "ThermalTransmittance",
+      "value": 0.18
+     }
+    ]
+   }
+  ],
+  [
+   "set_site",
+   {
+    "latitude": 55.7,
+    "longitude": 13.2,
+    "elevation": 40,
+    "crs": "EPSG:5845",
+    "eastings": 386876.654,
+    "northings": 6174159.341,
+    "rotation": 0,
+    "site_name": "Provtomten"
+   }
+  ]
+ ],
+ "steps": [
+  {
+   "tool": "create_storeys_and_grid",
+   "storeys": [
+    {
+     "name": "Plan 1",
+     "elevation": 0,
+     "description": "Plan 1 (Entrance)"
+    },
+    {
+     "name": "Plan 2",
+     "elevation": 3
+    }
+   ],
+   "grid": {
+    "x_spacing": 5,
+    "x_count": 2,
+    "y_spacing": 4,
+    "y_count": 2
+   }
+  },
+  {
+   "tool": "define_type",
+   "kind": "wall",
+   "name": "YV1",
+   "layers": [
+    {
+     "material": "Render",
+     "thickness": 0.02,
+     "category": null,
+     "role": "outer_finish"
+    },
+    {
+     "material": "Mineral wool",
+     "thickness": 0.17,
+     "category": null,
+     "role": "insulation"
+    },
+    {
+     "material": "Concrete",
+     "thickness": 0.15,
+     "category": "concrete",
+     "role": "load_bearing"
+    }
+   ],
+   "predefined_type": "SOLIDWALL"
+  },
+  {
+   "tool": "define_type",
+   "kind": "wall",
+   "name": "IV1",
+   "layers": [
+    {
+     "material": "Gypsum board",
+     "thickness": 0.013,
+     "category": "gypsum",
+     "role": "inner_finish"
+    },
+    {
+     "material": "Timber stud",
+     "thickness": 0.07,
+     "category": "wood",
+     "role": null
+    },
+    {
+     "material": "Gypsum board",
+     "thickness": 0.013,
+     "category": "gypsum",
+     "role": "inner_finish"
+    }
+   ],
+   "predefined_type": "PARTITIONING"
+  },
+  {
+   "tool": "define_type",
+   "kind": "slab",
+   "name": "BJ1",
+   "layers": [
+    {
+     "material": "Concrete",
+     "thickness": 0.25,
+     "category": "concrete",
+     "role": "load_bearing"
+    }
+   ],
+   "predefined_type": "FLOOR"
+  },
+  {
+   "tool": "create_wall",
+   "storey": "Plan 1",
+   "start": [
+    0,
+    0
+   ],
+   "end": [
+    10,
+    0
+   ],
+   "thickness": 0.34,
+   "height": 2.75,
+   "name": "Plan 1 S",
+   "type": "new-1",
+   "load_bearing": true,
+   "status": "NEW"
+  },
+  {
+   "tool": "create_wall",
+   "storey": "Plan 1",
+   "start": [
+    10,
+    0
+   ],
+   "end": [
+    10,
+    8
+   ],
+   "thickness": 0.34,
+   "height": 2.75,
+   "name": "Plan 1 E",
+   "type": "new-1",
+   "load_bearing": true,
+   "status": "NEW"
+  },
+  {
+   "tool": "create_wall",
+   "storey": "Plan 1",
+   "start": [
+    10,
+    8
+   ],
+   "end": [
+    0,
+    8
+   ],
+   "thickness": 0.34,
+   "height": 2.75,
+   "name": "Plan 1 N",
+   "type": "new-1",
+   "load_bearing": true,
+   "status": "NEW"
+  },
+  {
+   "tool": "create_wall",
+   "storey": "Plan 1",
+   "start": [
+    0,
+    8
+   ],
+   "end": [
+    0,
+    0
+   ],
+   "thickness": 0.34,
+   "height": 2.75,
+   "name": "Plan 1 W",
+   "type": "new-1",
+   "load_bearing": true,
+   "status": "NEW"
+  },
+  {
+   "tool": "create_wall",
+   "storey": "Plan 1",
+   "start": [
+    6,
+    0
+   ],
+   "end": [
+    6,
+    8
+   ],
+   "thickness": 0.096,
+   "height": 2.75,
+   "name": "Plan 1 inner",
+   "type": "new-2",
+   "partition": true,
+   "status": "NEW"
+  },
+  {
+   "tool": "create_wall",
+   "storey": "Plan 2",
+   "start": [
+    0,
+    0
+   ],
+   "end": [
+    10,
+    0
+   ],
+   "thickness": 0.34,
+   "height": 2.75,
+   "name": "Plan 2 S",
+   "type": "new-1",
+   "load_bearing": true,
+   "status": "NEW"
+  },
+  {
+   "tool": "create_wall",
+   "storey": "Plan 2",
+   "start": [
+    10,
+    0
+   ],
+   "end": [
+    10,
+    8
+   ],
+   "thickness": 0.34,
+   "height": 2.75,
+   "name": "Plan 2 E",
+   "type": "new-1",
+   "load_bearing": true,
+   "status": "NEW"
+  },
+  {
+   "tool": "create_wall",
+   "storey": "Plan 2",
+   "start": [
+    10,
+    8
+   ],
+   "end": [
+    0,
+    8
+   ],
+   "thickness": 0.34,
+   "height": 2.75,
+   "name": "Plan 2 N",
+   "type": "new-1",
+   "load_bearing": true,
+   "status": "NEW"
+  },
+  {
+   "tool": "create_wall",
+   "storey": "Plan 2",
+   "start": [
+    0,
+    8
+   ],
+   "end": [
+    0,
+    0
+   ],
+   "thickness": 0.34,
+   "height": 2.75,
+   "name": "Plan 2 W",
+   "type": "new-1",
+   "load_bearing": true,
+   "status": "NEW"
+  },
+  {
+   "tool": "create_wall",
+   "storey": "Plan 2",
+   "start": [
+    6,
+    0
+   ],
+   "end": [
+    6,
+    8
+   ],
+   "thickness": 0.096,
+   "height": 2.75,
+   "name": "Plan 2 inner",
+   "type": "new-2",
+   "partition": true,
+   "status": "NEW"
+  },
+  {
+   "tool": "create_slab",
+   "storey": "Plan 1",
+   "outline": [
+    [
+     0,
+     0
+    ],
+    [
+     10,
+     0
+    ],
+    [
+     10,
+     8
+    ],
+    [
+     0,
+     8
+    ]
+   ],
+   "thickness": 0.25,
+   "name": "Floor Plan 1",
+   "type": "new-3",
+   "load_bearing": true
+  },
+  {
+   "tool": "create_slab",
+   "storey": "Plan 2",
+   "outline": [
+    [
+     0,
+     0
+    ],
+    [
+     10,
+     0
+    ],
+    [
+     10,
+     8
+    ],
+    [
+     0,
+     8
+    ]
+   ],
+   "thickness": 0.25,
+   "name": "Floor Plan 2",
+   "type": "new-3",
+   "load_bearing": true
+  },
+  {
+   "tool": "create_roof",
+   "storey": "Plan 2",
+   "shape": "gable",
+   "outline": null,
+   "pitch": 30,
+   "overhang": 0.4,
+   "thickness": 0.25,
+   "ridge": "x",
+   "base": null,
+   "name": "Roof",
+   "status": "NEW"
+  },
+  {
+   "tool": "create_opening",
+   "wall_id": "new-4",
+   "offset": 2,
+   "width": 1,
+   "height": 2.1,
+   "sill": 0,
+   "fill": "door",
+   "name": "Entrance door"
+  },
+  {
+   "tool": "create_opening",
+   "wall_id": "new-4",
+   "offset": 7,
+   "width": 1.2,
+   "height": 1.2,
+   "sill": 0.9,
+   "fill": "window",
+   "name": "Window 1 S"
+  },
+  {
+   "tool": "create_opening",
+   "wall_id": "new-5",
+   "offset": 3,
+   "width": 1.2,
+   "height": 1.2,
+   "sill": 0.9,
+   "fill": "window",
+   "name": "Window 1 E"
+  },
+  {
+   "tool": "create_opening",
+   "wall_id": "new-6",
+   "offset": 2,
+   "width": 1.2,
+   "height": 1.2,
+   "sill": 0.9,
+   "fill": "window",
+   "name": "Window 1 N1"
+  },
+  {
+   "tool": "create_opening",
+   "wall_id": "new-6",
+   "offset": 6.8,
+   "width": 1.2,
+   "height": 1.2,
+   "sill": 0.9,
+   "fill": "window",
+   "name": "Window 1 N2"
+  },
+  {
+   "tool": "create_opening",
+   "wall_id": "new-7",
+   "offset": 3,
+   "width": 1.2,
+   "height": 1.2,
+   "sill": 0.9,
+   "fill": "window",
+   "name": "Window 1 W"
+  },
+  {
+   "tool": "create_opening",
+   "wall_id": "new-8",
+   "offset": 5,
+   "width": 0.9,
+   "height": 2.1,
+   "sill": 0,
+   "fill": "door",
+   "name": "Inner door 1"
+  },
+  {
+   "tool": "create_opening",
+   "wall_id": "new-9",
+   "offset": 3,
+   "width": 1.2,
+   "height": 1.2,
+   "sill": 0.9,
+   "fill": "window",
+   "name": "Window 2 S"
+  },
+  {
+   "tool": "create_opening",
+   "wall_id": "new-10",
+   "offset": 4,
+   "width": 1.2,
+   "height": 1.2,
+   "sill": 0.9,
+   "fill": "window",
+   "name": "Window 2 E"
+  },
+  {
+   "tool": "create_opening",
+   "wall_id": "new-11",
+   "offset": 3,
+   "width": 1.2,
+   "height": 1.2,
+   "sill": 0.9,
+   "fill": "window",
+   "name": "Window 2 N"
+  },
+  {
+   "tool": "create_opening",
+   "wall_id": "new-13",
+   "offset": 5,
+   "width": 0.9,
+   "height": 2.1,
+   "sill": 0,
+   "fill": "door",
+   "name": "Inner door 2"
+  },
+  {
+   "tool": "create_spaces",
+   "storey": "Plan 1",
+   "rooms": [
+    {
+     "at": [
+      3,
+      4
+     ],
+     "index": null,
+     "name": "Living room",
+     "long_name": null,
+     "number": "101",
+     "room_type": "Living room"
+    },
+    {
+     "at": [
+      8,
+      4
+     ],
+     "index": null,
+     "name": "Kitchen",
+     "long_name": "Kitchen and dining",
+     "number": "102",
+     "room_type": "Kitchen"
+    }
+   ],
+   "height": null,
+   "default_name": null
+  },
+  {
+   "tool": "create_spaces",
+   "storey": "Plan 2",
+   "rooms": [
+    {
+     "at": [
+      3,
+      4
+     ],
+     "index": null,
+     "name": "Bedroom 1",
+     "long_name": null,
+     "number": "201",
+     "room_type": "Bedroom"
+    },
+    {
+     "at": [
+      8,
+      4
+     ],
+     "index": null,
+     "name": "Bedroom 2",
+     "long_name": null,
+     "number": "202",
+     "room_type": "Bedroom"
+    }
+   ],
+   "height": null,
+   "default_name": null
+  },
+  {
+   "tool": "set_classification",
+   "ids": [
+    "new-4",
+    "new-5",
+    "new-6",
+    "new-7",
+    "new-9",
+    "new-10",
+    "new-11",
+    "new-12"
+   ],
+   "system": "Example system",
+   "code": "21.10",
+   "name": "Outer walls",
+   "uri": "https://example.org/classes/21.10",
+   "edition": "2024",
+   "source": "Example publisher",
+   "dictionary_uri": "https://example.org/classes"
+  },
+  {
+   "tool": "set_classification",
+   "ids": [
+    "new-8",
+    "new-13"
+   ],
+   "system": "Example system",
+   "code": "22.10",
+   "name": "Inner walls",
+   "uri": "https://example.org/classes/22.10",
+   "edition": "2024",
+   "source": "Example publisher",
+   "dictionary_uri": "https://example.org/classes"
+  },
+  {
+   "tool": "set_properties",
+   "ids": [
+    "new-4",
+    "new-5",
+    "new-6",
+    "new-7",
+    "new-9",
+    "new-10",
+    "new-11",
+    "new-12"
+   ],
+   "pset": "Pset_WallCommon",
+   "properties": {
+    "FireRating": "EI 60",
+    "ThermalTransmittance": 0.18
+   }
+  },
+  {
+   "tool": "set_site",
+   "latitude": 55.7,
+   "longitude": 13.2,
+   "elevation": 40,
+   "crs": "EPSG:5845",
+   "eastings": 386876.654,
+   "northings": 6174159.341,
+   "rotation": 0,
+   "site_name": "Provtomten"
+  }
+ ],
+ "made_with": {
+  "core": "1.1.0",
+  "ifcopenshell": "0.9.0.post1",
+  "python": "3.13"
+ },
+ "facts": {
+  "schema": "IFC4X3_ADD2",
+  "counts": {
+   "IfcBuilding": 1,
+   "IfcBuildingStorey": 2,
+   "IfcClassification": 1,
+   "IfcClassificationReference": 2,
+   "IfcDoor": 3,
+   "IfcElementQuantity": 30,
+   "IfcGrid": 1,
+   "IfcMapConversion": 1,
+   "IfcMaterial": 5,
+   "IfcMaterialLayerSet": 3,
+   "IfcMaterialLayerSetUsage": 12,
+   "IfcOpeningElement": 11,
+   "IfcProjectedCRS": 1,
+   "IfcPropertySet": 31,
+   "IfcRelAggregates": 6,
+   "IfcRelAssociatesClassification": 3,
+   "IfcRelAssociatesMaterial": 15,
+   "IfcRelConnectsPathElements": 12,
+   "IfcRelContainedInSpatialStructure": 2,
+   "IfcRelDefinesByProperties": 58,
+   "IfcRelDefinesByType": 3,
+   "IfcRelFillsElement": 11,
+   "IfcRelSpaceBoundary1stLevel": 36,
+   "IfcRelVoidsElement": 11,
+   "IfcRoof": 1,
+   "IfcSite": 1,
+   "IfcSlab": 4,
+   "IfcSlabType": 1,
+   "IfcSpace": 4,
+   "IfcWall": 10,
+   "IfcWallType": 2,
+   "IfcWindow": 8
+  },
+  "storeys": [
+   [
+    "Plan 1",
+    0.0
+   ],
+   [
+    "Plan 2",
+    3.0
+   ]
+  ],
+  "grid": [
+   "Grid 1",
+   "Grid 2",
+   "Grid 3",
+   "Grid A",
+   "Grid B",
+   "Grid C"
+  ],
+  "elements": [
+   {
+    "element": "IfcDoor Entrance door",
+    "predefined_type": "DOOR",
+    "storey": "Plan 1",
+    "type": null,
+    "material": null,
+    "quantities": {
+     "Qto_DoorBaseQuantities.Area": 2.1,
+     "Qto_DoorBaseQuantities.Height": 2.1,
+     "Qto_DoorBaseQuantities.Perimeter": 6.2,
+     "Qto_DoorBaseQuantities.Width": 1.0
+    },
+    "properties": {
+     "Pset_DoorCommon.IsExternal": true
+    }
+   },
+   {
+    "element": "IfcDoor Inner door 1",
+    "predefined_type": "DOOR",
+    "storey": "Plan 1",
+    "type": null,
+    "material": null,
+    "quantities": {
+     "Qto_DoorBaseQuantities.Area": 1.89,
+     "Qto_DoorBaseQuantities.Height": 2.1,
+     "Qto_DoorBaseQuantities.Perimeter": 6.0,
+     "Qto_DoorBaseQuantities.Width": 0.9
+    },
+    "properties": {
+     "Pset_DoorCommon.IsExternal": false
+    }
+   },
+   {
+    "element": "IfcDoor Inner door 2",
+    "predefined_type": "DOOR",
+    "storey": "Plan 2",
+    "type": null,
+    "material": null,
+    "quantities": {
+     "Qto_DoorBaseQuantities.Area": 1.89,
+     "Qto_DoorBaseQuantities.Height": 2.1,
+     "Qto_DoorBaseQuantities.Perimeter": 6.0,
+     "Qto_DoorBaseQuantities.Width": 0.9
+    },
+    "properties": {
+     "Pset_DoorCommon.IsExternal": false
+    }
+   },
+   {
+    "element": "IfcRoof Roof",
+    "predefined_type": "GABLE_ROOF",
+    "storey": "Plan 2",
+    "type": null,
+    "material": null,
+    "quantities": {
+     "Qto_RoofBaseQuantities.GrossArea": 117.571,
+     "Qto_RoofBaseQuantities.NetArea": 117.571,
+     "Qto_RoofBaseQuantities.ProjectedArea": 101.82
+    },
+    "properties": {
+     "Pset_RoofCommon.IsExternal": true,
+     "Pset_RoofCommon.Status": [
+      "NEW"
+     ]
+    }
+   },
+   {
+    "element": "IfcSlab Floor Plan 1",
+    "predefined_type": null,
+    "storey": "Plan 1",
+    "type": "IfcSlabType BJ1",
+    "material": [
+     [
+      "Concrete",
+      0.25
+     ]
+    ],
+    "quantities": {
+     "Qto_SlabBaseQuantities.Depth": 8.0,
+     "Qto_SlabBaseQuantities.GrossArea": 80.0,
+     "Qto_SlabBaseQuantities.GrossVolume": 20.0,
+     "Qto_SlabBaseQuantities.Length": 10.0,
+     "Qto_SlabBaseQuantities.NetArea": 80.0,
+     "Qto_SlabBaseQuantities.NetVolume": 20.0,
+     "Qto_SlabBaseQuantities.Perimeter": 36.0,
+     "Qto_SlabBaseQuantities.Width": 0.25
+    },
+    "properties": {}
+   },
+   {
+    "element": "IfcSlab Floor Plan 2",
+    "predefined_type": null,
+    "storey": "Plan 2",
+    "type": "IfcSlabType BJ1",
+    "material": [
+     [
+      "Concrete",
+      0.25
+     ]
+    ],
+    "quantities": {
+     "Qto_SlabBaseQuantities.Depth": 8.0,
+     "Qto_SlabBaseQuantities.GrossArea": 80.0,
+     "Qto_SlabBaseQuantities.GrossVolume": 20.0,
+     "Qto_SlabBaseQuantities.Length": 10.0,
+     "Qto_SlabBaseQuantities.NetArea": 80.0,
+     "Qto_SlabBaseQuantities.NetVolume": 20.0,
+     "Qto_SlabBaseQuantities.Perimeter": 36.0,
+     "Qto_SlabBaseQuantities.Width": 0.25
+    },
+    "properties": {}
+   },
+   {
+    "element": "IfcSlab Roof 1",
+    "predefined_type": "ROOF",
+    "storey": "Plan 2",
+    "type": null,
+    "material": null,
+    "quantities": {
+     "Qto_SlabBaseQuantities.Depth": 5.277,
+     "Qto_SlabBaseQuantities.GrossArea": 58.786,
+     "Qto_SlabBaseQuantities.GrossVolume": 14.696,
+     "Qto_SlabBaseQuantities.Length": 11.14,
+     "Qto_SlabBaseQuantities.NetArea": 58.786,
+     "Qto_SlabBaseQuantities.NetVolume": 14.696,
+     "Qto_SlabBaseQuantities.Perimeter": 32.834,
+     "Qto_SlabBaseQuantities.Width": 0.25
+    },
+    "properties": {
+     "Pset_SlabCommon.IsExternal": true,
+     "Pset_SlabCommon.Status": [
+      "NEW"
+     ]
+    }
+   },
+   {
+    "element": "IfcSlab Roof 2",
+    "predefined_type": "ROOF",
+    "storey": "Plan 2",
+    "type": null,
+    "material": null,
+    "quantities": {
+     "Qto_SlabBaseQuantities.Depth": 5.277,
+     "Qto_SlabBaseQuantities.GrossArea": 58.786,
+     "Qto_SlabBaseQuantities.GrossVolume": 14.696,
+     "Qto_SlabBaseQuantities.Length": 11.14,
+     "Qto_SlabBaseQuantities.NetArea": 58.786,
+     "Qto_SlabBaseQuantities.NetVolume": 14.696,
+     "Qto_SlabBaseQuantities.Perimeter": 32.834,
+     "Qto_SlabBaseQuantities.Width": 0.25
+    },
+    "properties": {
+     "Pset_SlabCommon.IsExternal": true,
+     "Pset_SlabCommon.Status": [
+      "NEW"
+     ]
+    }
+   },
+   {
+    "element": "IfcWall Plan 1 E",
+    "predefined_type": null,
+    "storey": "Plan 1",
+    "type": "IfcWallType YV1",
+    "material": [
+     [
+      "Render",
+      0.02
+     ],
+     [
+      "Mineral wool",
+      0.17
+     ],
+     [
+      "Concrete",
+      0.15
+     ]
+    ],
+    "quantities": {
+     "Qto_WallBaseQuantities.GrossFootPrintArea": 2.604,
+     "Qto_WallBaseQuantities.GrossSideArea": 21.065,
+     "Qto_WallBaseQuantities.GrossVolume": 7.162,
+     "Qto_WallBaseQuantities.Height": 2.75,
+     "Qto_WallBaseQuantities.Length": 7.66,
+     "Qto_WallBaseQuantities.NetFootPrintArea": 2.604,
+     "Qto_WallBaseQuantities.NetSideArea": 19.625,
+     "Qto_WallBaseQuantities.NetVolume": 6.673,
+     "Qto_WallBaseQuantities.Width": 0.34
+    },
+    "properties": {
+     "Pset_WallCommon.FireRating": "EI 60",
+     "Pset_WallCommon.IsExternal": true,
+     "Pset_WallCommon.ThermalTransmittance": 0.18
+    }
+   },
+   {
+    "element": "IfcWall Plan 1 N",
+    "predefined_type": null,
+    "storey": "Plan 1",
+    "type": "IfcWallType YV1",
+    "material": [
+     [
+      "Render",
+      0.02
+     ],
+     [
+      "Mineral wool",
+      0.17
+     ],
+     [
+      "Concrete",
+      0.15
+     ]
+    ],
+    "quantities": {
+     "Qto_WallBaseQuantities.GrossFootPrintArea": 3.516,
+     "Qto_WallBaseQuantities.GrossSideArea": 28.435,
+     "Qto_WallBaseQuantities.GrossVolume": 9.668,
+     "Qto_WallBaseQuantities.Height": 2.75,
+     "Qto_WallBaseQuantities.Length": 10.34,
+     "Qto_WallBaseQuantities.NetFootPrintArea": 3.516,
+     "Qto_WallBaseQuantities.NetSideArea": 25.555,
+     "Qto_WallBaseQuantities.NetVolume": 8.689,
+     "Qto_WallBaseQuantities.Width": 0.34
+    },
+    "properties": {
+     "Pset_WallCommon.FireRating": "EI 60",
+     "Pset_WallCommon.IsExternal": true,
+     "Pset_WallCommon.ThermalTransmittance": 0.18
+    }
+   },
+   {
+    "element": "IfcWall Plan 1 S",
+    "predefined_type": null,
+    "storey": "Plan 1",
+    "type": "IfcWallType YV1",
+    "material": [
+     [
+      "Render",
+      0.02
+     ],
+     [
+      "Mineral wool",
+      0.17
+     ],
+     [
+      "Concrete",
+      0.15
+     ]
+    ],
+    "quantities": {
+     "Qto_WallBaseQuantities.GrossFootPrintArea": 3.516,
+     "Qto_WallBaseQuantities.GrossSideArea": 28.435,
+     "Qto_WallBaseQuantities.GrossVolume": 9.668,
+     "Qto_WallBaseQuantities.Height": 2.75,
+     "Qto_WallBaseQuantities.Length": 10.34,
+     "Qto_WallBaseQuantities.NetFootPrintArea": 3.516,
+     "Qto_WallBaseQuantities.NetSideArea": 24.895,
+     "Qto_WallBaseQuantities.NetVolume": 8.464,
+     "Qto_WallBaseQuantities.Width": 0.34
+    },
+    "properties": {
+     "Pset_WallCommon.FireRating": "EI 60",
+     "Pset_WallCommon.IsExternal": true,
+     "Pset_WallCommon.ThermalTransmittance": 0.18
+    }
+   },
+   {
+    "element": "IfcWall Plan 1 W",
+    "predefined_type": null,
+    "storey": "Plan 1",
+    "type": "IfcWallType YV1",
+    "material": [
+     [
+      "Render",
+      0.02
+     ],
+     [
+      "Mineral wool",
+      0.17
+     ],
+     [
+      "Concrete",
+      0.15
+     ]
+    ],
+    "quantities": {
+     "Qto_WallBaseQuantities.GrossFootPrintArea": 2.604,
+     "Qto_WallBaseQuantities.GrossSideArea": 21.065,
+     "Qto_WallBaseQuantities.GrossVolume": 7.162,
+     "Qto_WallBaseQuantities.Height": 2.75,
+     "Qto_WallBaseQuantities.Length": 7.66,
+     "Qto_WallBaseQuantities.NetFootPrintArea": 2.604,
+     "Qto_WallBaseQuantities.NetSideArea": 19.625,
+     "Qto_WallBaseQuantities.NetVolume": 6.673,
+     "Qto_WallBaseQuantities.Width": 0.34
+    },
+    "properties": {
+     "Pset_WallCommon.FireRating": "EI 60",
+     "Pset_WallCommon.IsExternal": true,
+     "Pset_WallCommon.ThermalTransmittance": 0.18
+    }
+   },
+   {
+    "element": "IfcWall Plan 1 inner",
+    "predefined_type": null,
+    "storey": "Plan 1",
+    "type": "IfcWallType IV1",
+    "material": [
+     [
+      "Gypsum board",
+      0.013
+     ],
+     [
+      "Timber stud",
+      0.07
+     ],
+     [
+      "Gypsum board",
+      0.013
+     ]
+    ],
+    "quantities": {
+     "Qto_WallBaseQuantities.GrossFootPrintArea": 0.735,
+     "Qto_WallBaseQuantities.GrossSideArea": 21.065,
+     "Qto_WallBaseQuantities.GrossVolume": 2.022,
+     "Qto_WallBaseQuantities.Height": 2.75,
+     "Qto_WallBaseQuantities.Length": 7.66,
+     "Qto_WallBaseQuantities.NetFootPrintArea": 0.735,
+     "Qto_WallBaseQuantities.NetSideArea": 19.175,
+     "Qto_WallBaseQuantities.NetVolume": 1.841,
+     "Qto_WallBaseQuantities.Width": 0.096
+    },
+    "properties": {
+     "Pset_WallCommon.IsExternal": false
+    }
+   },
+   {
+    "element": "IfcWall Plan 2 E",
+    "predefined_type": null,
+    "storey": "Plan 2",
+    "type": "IfcWallType YV1",
+    "material": [
+     [
+      "Render",
+      0.02
+     ],
+     [
+      "Mineral wool",
+      0.17
+     ],
+     [
+      "Concrete",
+      0.15
+     ]
+    ],
+    "quantities": {
+     "Qto_WallBaseQuantities.GrossFootPrintArea": 2.604,
+     "Qto_WallBaseQuantities.GrossSideArea": 21.065,
+     "Qto_WallBaseQuantities.GrossVolume": 7.162,
+     "Qto_WallBaseQuantities.Height": 2.75,
+     "Qto_WallBaseQuantities.Length": 7.66,
+     "Qto_WallBaseQuantities.NetFootPrintArea": 2.604,
+     "Qto_WallBaseQuantities.NetSideArea": 19.625,
+     "Qto_WallBaseQuantities.NetVolume": 6.673,
+     "Qto_WallBaseQuantities.Width": 0.34
+    },
+    "properties": {
+     "Pset_WallCommon.FireRating": "EI 60",
+     "Pset_WallCommon.IsExternal": true,
+     "Pset_WallCommon.ThermalTransmittance": 0.18
+    }
+   },
+   {
+    "element": "IfcWall Plan 2 N",
+    "predefined_type": null,
+    "storey": "Plan 2",
+    "type": "IfcWallType YV1",
+    "material": [
+     [
+      "Render",
+      0.02
+     ],
+     [
+      "Mineral wool",
+      0.17
+     ],
+     [
+      "Concrete",
+      0.15
+     ]
+    ],
+    "quantities": {
+     "Qto_WallBaseQuantities.GrossFootPrintArea": 3.516,
+     "Qto_WallBaseQuantities.GrossSideArea": 28.435,
+     "Qto_WallBaseQuantities.GrossVolume": 9.668,
+     "Qto_WallBaseQuantities.Height": 2.75,
+     "Qto_WallBaseQuantities.Length": 10.34,
+     "Qto_WallBaseQuantities.NetFootPrintArea": 3.516,
+     "Qto_WallBaseQuantities.NetSideArea": 26.995,
+     "Qto_WallBaseQuantities.NetVolume": 9.178,
+     "Qto_WallBaseQuantities.Width": 0.34
+    },
+    "properties": {
+     "Pset_WallCommon.FireRating": "EI 60",
+     "Pset_WallCommon.IsExternal": true,
+     "Pset_WallCommon.ThermalTransmittance": 0.18
+    }
+   },
+   {
+    "element": "IfcWall Plan 2 S",
+    "predefined_type": null,
+    "storey": "Plan 2",
+    "type": "IfcWallType YV1",
+    "material": [
+     [
+      "Render",
+      0.02
+     ],
+     [
+      "Mineral wool",
+      0.17
+     ],
+     [
+      "Concrete",
+      0.15
+     ]
+    ],
+    "quantities": {
+     "Qto_WallBaseQuantities.GrossFootPrintArea": 3.516,
+     "Qto_WallBaseQuantities.GrossSideArea": 28.435,
+     "Qto_WallBaseQuantities.GrossVolume": 9.668,
+     "Qto_WallBaseQuantities.Height": 2.75,
+     "Qto_WallBaseQuantities.Length": 10.34,
+     "Qto_WallBaseQuantities.NetFootPrintArea": 3.516,
+     "Qto_WallBaseQuantities.NetSideArea": 26.995,
+     "Qto_WallBaseQuantities.NetVolume": 9.178,
+     "Qto_WallBaseQuantities.Width": 0.34
+    },
+    "properties": {
+     "Pset_WallCommon.FireRating": "EI 60",
+     "Pset_WallCommon.IsExternal": true,
+     "Pset_WallCommon.ThermalTransmittance": 0.18
+    }
+   },
+   {
+    "element": "IfcWall Plan 2 W",
+    "predefined_type": null,
+    "storey": "Plan 2",
+    "type": "IfcWallType YV1",
+    "material": [
+     [
+      "Render",
+      0.02
+     ],
+     [
+      "Mineral wool",
+      0.17
+     ],
+     [
+      "Concrete",
+      0.15
+     ]
+    ],
+    "quantities": {
+     "Qto_WallBaseQuantities.GrossFootPrintArea": 2.604,
+     "Qto_WallBaseQuantities.GrossSideArea": 21.065,
+     "Qto_WallBaseQuantities.GrossVolume": 7.162,
+     "Qto_WallBaseQuantities.Height": 2.75,
+     "Qto_WallBaseQuantities.Length": 7.66,
+     "Qto_WallBaseQuantities.NetFootPrintArea": 2.604,
+     "Qto_WallBaseQuantities.NetSideArea": 21.065,
+     "Qto_WallBaseQuantities.NetVolume": 7.162,
+     "Qto_WallBaseQuantities.Width": 0.34
+    },
+    "properties": {
+     "Pset_WallCommon.FireRating": "EI 60",
+     "Pset_WallCommon.IsExternal": true,
+     "Pset_WallCommon.ThermalTransmittance": 0.18
+    }
+   },
+   {
+    "element": "IfcWall Plan 2 inner",
+    "predefined_type": null,
+    "storey": "Plan 2",
+    "type": "IfcWallType IV1",
+    "material": [
+     [
+      "Gypsum board",
+      0.013
+     ],
+     [
+      "Timber stud",
+      0.07
+     ],
+     [
+      "Gypsum board",
+      0.013
+     ]
+    ],
+    "quantities": {
+     "Qto_WallBaseQuantities.GrossFootPrintArea": 0.735,
+     "Qto_WallBaseQuantities.GrossSideArea": 21.065,
+     "Qto_WallBaseQuantities.GrossVolume": 2.022,
+     "Qto_WallBaseQuantities.Height": 2.75,
+     "Qto_WallBaseQuantities.Length": 7.66,
+     "Qto_WallBaseQuantities.NetFootPrintArea": 0.735,
+     "Qto_WallBaseQuantities.NetSideArea": 19.175,
+     "Qto_WallBaseQuantities.NetVolume": 1.841,
+     "Qto_WallBaseQuantities.Width": 0.096
+    },
+    "properties": {
+     "Pset_WallCommon.IsExternal": false
+    }
+   },
+   {
+    "element": "IfcWindow Window 1 E",
+    "predefined_type": "WINDOW",
+    "storey": "Plan 1",
+    "type": null,
+    "material": null,
+    "quantities": {
+     "Qto_WindowBaseQuantities.Area": 1.44,
+     "Qto_WindowBaseQuantities.Height": 1.2,
+     "Qto_WindowBaseQuantities.Perimeter": 4.8,
+     "Qto_WindowBaseQuantities.Width": 1.2
+    },
+    "properties": {
+     "Pset_WindowCommon.IsExternal": true
+    }
+   },
+   {
+    "element": "IfcWindow Window 1 N1",
+    "predefined_type": "WINDOW",
+    "storey": "Plan 1",
+    "type": null,
+    "material": null,
+    "quantities": {
+     "Qto_WindowBaseQuantities.Area": 1.44,
+     "Qto_WindowBaseQuantities.Height": 1.2,
+     "Qto_WindowBaseQuantities.Perimeter": 4.8,
+     "Qto_WindowBaseQuantities.Width": 1.2
+    },
+    "properties": {
+     "Pset_WindowCommon.IsExternal": true
+    }
+   },
+   {
+    "element": "IfcWindow Window 1 N2",
+    "predefined_type": "WINDOW",
+    "storey": "Plan 1",
+    "type": null,
+    "material": null,
+    "quantities": {
+     "Qto_WindowBaseQuantities.Area": 1.44,
+     "Qto_WindowBaseQuantities.Height": 1.2,
+     "Qto_WindowBaseQuantities.Perimeter": 4.8,
+     "Qto_WindowBaseQuantities.Width": 1.2
+    },
+    "properties": {
+     "Pset_WindowCommon.IsExternal": true
+    }
+   },
+   {
+    "element": "IfcWindow Window 1 S",
+    "predefined_type": "WINDOW",
+    "storey": "Plan 1",
+    "type": null,
+    "material": null,
+    "quantities": {
+     "Qto_WindowBaseQuantities.Area": 1.44,
+     "Qto_WindowBaseQuantities.Height": 1.2,
+     "Qto_WindowBaseQuantities.Perimeter": 4.8,
+     "Qto_WindowBaseQuantities.Width": 1.2
+    },
+    "properties": {
+     "Pset_WindowCommon.IsExternal": true
+    }
+   },
+   {
+    "element": "IfcWindow Window 1 W",
+    "predefined_type": "WINDOW",
+    "storey": "Plan 1",
+    "type": null,
+    "material": null,
+    "quantities": {
+     "Qto_WindowBaseQuantities.Area": 1.44,
+     "Qto_WindowBaseQuantities.Height": 1.2,
+     "Qto_WindowBaseQuantities.Perimeter": 4.8,
+     "Qto_WindowBaseQuantities.Width": 1.2
+    },
+    "properties": {
+     "Pset_WindowCommon.IsExternal": true
+    }
+   },
+   {
+    "element": "IfcWindow Window 2 E",
+    "predefined_type": "WINDOW",
+    "storey": "Plan 2",
+    "type": null,
+    "material": null,
+    "quantities": {
+     "Qto_WindowBaseQuantities.Area": 1.44,
+     "Qto_WindowBaseQuantities.Height": 1.2,
+     "Qto_WindowBaseQuantities.Perimeter": 4.8,
+     "Qto_WindowBaseQuantities.Width": 1.2
+    },
+    "properties": {
+     "Pset_WindowCommon.IsExternal": true
+    }
+   },
+   {
+    "element": "IfcWindow Window 2 N",
+    "predefined_type": "WINDOW",
+    "storey": "Plan 2",
+    "type": null,
+    "material": null,
+    "quantities": {
+     "Qto_WindowBaseQuantities.Area": 1.44,
+     "Qto_WindowBaseQuantities.Height": 1.2,
+     "Qto_WindowBaseQuantities.Perimeter": 4.8,
+     "Qto_WindowBaseQuantities.Width": 1.2
+    },
+    "properties": {
+     "Pset_WindowCommon.IsExternal": true
+    }
+   },
+   {
+    "element": "IfcWindow Window 2 S",
+    "predefined_type": "WINDOW",
+    "storey": "Plan 2",
+    "type": null,
+    "material": null,
+    "quantities": {
+     "Qto_WindowBaseQuantities.Area": 1.44,
+     "Qto_WindowBaseQuantities.Height": 1.2,
+     "Qto_WindowBaseQuantities.Perimeter": 4.8,
+     "Qto_WindowBaseQuantities.Width": 1.2
+    },
+    "properties": {
+     "Pset_WindowCommon.IsExternal": true
+    }
+   }
+  ],
+  "types": [
+   {
+    "type": "IfcSlabType BJ1",
+    "predefined_type": "FLOOR",
+    "material": [
+     [
+      "Concrete",
+      0.25
+     ]
+    ],
+    "properties": {
+     "Pset_SlabCommon.LoadBearing": true
+    },
+    "quantities": {}
+   },
+   {
+    "type": "IfcWallType IV1",
+    "predefined_type": "PARTITIONING",
+    "material": [
+     [
+      "Gypsum board",
+      0.013
+     ],
+     [
+      "Timber stud",
+      0.07
+     ],
+     [
+      "Gypsum board",
+      0.013
+     ]
+    ],
+    "properties": {
+     "Pset_WallCommon.Status": [
+      "NEW"
+     ]
+    },
+    "quantities": {}
+   },
+   {
+    "type": "IfcWallType YV1",
+    "predefined_type": "SOLIDWALL",
+    "material": [
+     [
+      "Render",
+      0.02
+     ],
+     [
+      "Mineral wool",
+      0.17
+     ],
+     [
+      "Concrete",
+      0.15
+     ]
+    ],
+    "properties": {
+     "Pset_WallCommon.LoadBearing": true,
+     "Pset_WallCommon.Status": [
+      "NEW"
+     ]
+    },
+    "quantities": {}
+   }
+  ],
+  "spaces": [
+   {
+    "space": "IfcSpace 101",
+    "long_name": "Living room",
+    "storey": "Plan 1",
+    "quantities": {
+     "Qto_SpaceBaseQuantities.GrossFloorArea": 48.0,
+     "Qto_SpaceBaseQuantities.GrossPerimeter": 28.0,
+     "Qto_SpaceBaseQuantities.GrossVolume": 144.0,
+     "Qto_SpaceBaseQuantities.Height": 3.0,
+     "Qto_SpaceBaseQuantities.NetFloorArea": 44.29,
+     "Qto_SpaceBaseQuantities.NetVolume": 132.87
+    },
+    "properties": {
+     "Pset_SpaceCommon.IsExternal": false
+    },
+    "bounded_by": [
+     "IfcDoor Entrance door",
+     "IfcDoor Inner door 1",
+     "IfcSlab Floor Plan 1",
+     "IfcSlab Floor Plan 2",
+     "IfcWall Plan 1 N",
+     "IfcWall Plan 1 S",
+     "IfcWall Plan 1 W",
+     "IfcWall Plan 1 inner",
+     "IfcWindow Window 1 N2",
+     "IfcWindow Window 1 W"
+    ]
+   },
+   {
+    "space": "IfcSpace 102",
+    "long_name": "Kitchen",
+    "storey": "Plan 1",
+    "quantities": {
+     "Qto_SpaceBaseQuantities.GrossFloorArea": 32.0,
+     "Qto_SpaceBaseQuantities.GrossPerimeter": 24.0,
+     "Qto_SpaceBaseQuantities.GrossVolume": 96.0,
+     "Qto_SpaceBaseQuantities.Height": 3.0,
+     "Qto_SpaceBaseQuantities.NetFloorArea": 28.97,
+     "Qto_SpaceBaseQuantities.NetVolume": 86.91
+    },
+    "properties": {
+     "Pset_SpaceCommon.IsExternal": false
+    },
+    "bounded_by": [
+     "IfcDoor Inner door 1",
+     "IfcSlab Floor Plan 1",
+     "IfcSlab Floor Plan 2",
+     "IfcWall Plan 1 E",
+     "IfcWall Plan 1 N",
+     "IfcWall Plan 1 S",
+     "IfcWall Plan 1 inner",
+     "IfcWindow Window 1 E",
+     "IfcWindow Window 1 N1",
+     "IfcWindow Window 1 S"
+    ]
+   },
+   {
+    "space": "IfcSpace 201",
+    "long_name": "Bedroom 1",
+    "storey": "Plan 2",
+    "quantities": {
+     "Qto_SpaceBaseQuantities.GrossFloorArea": 48.0,
+     "Qto_SpaceBaseQuantities.GrossPerimeter": 28.0,
+     "Qto_SpaceBaseQuantities.GrossVolume": 132.0,
+     "Qto_SpaceBaseQuantities.Height": 2.75,
+     "Qto_SpaceBaseQuantities.NetFloorArea": 44.29,
+     "Qto_SpaceBaseQuantities.NetVolume": 121.798
+    },
+    "properties": {
+     "Pset_SpaceCommon.IsExternal": false
+    },
+    "bounded_by": [
+     "IfcDoor Inner door 2",
+     "IfcSlab Floor Plan 2",
+     "IfcWall Plan 2 N",
+     "IfcWall Plan 2 S",
+     "IfcWall Plan 2 W",
+     "IfcWall Plan 2 inner",
+     "IfcWindow Window 2 N",
+     "IfcWindow Window 2 S"
+    ]
+   },
+   {
+    "space": "IfcSpace 202",
+    "long_name": "Bedroom 2",
+    "storey": "Plan 2",
+    "quantities": {
+     "Qto_SpaceBaseQuantities.GrossFloorArea": 32.0,
+     "Qto_SpaceBaseQuantities.GrossPerimeter": 24.0,
+     "Qto_SpaceBaseQuantities.GrossVolume": 88.0,
+     "Qto_SpaceBaseQuantities.Height": 2.75,
+     "Qto_SpaceBaseQuantities.NetFloorArea": 28.97,
+     "Qto_SpaceBaseQuantities.NetVolume": 79.668
+    },
+    "properties": {
+     "Pset_SpaceCommon.IsExternal": false
+    },
+    "bounded_by": [
+     "IfcDoor Inner door 2",
+     "IfcSlab Floor Plan 2",
+     "IfcWall Plan 2 E",
+     "IfcWall Plan 2 N",
+     "IfcWall Plan 2 S",
+     "IfcWall Plan 2 inner",
+     "IfcWindow Window 2 E",
+     "IfcWindow Window 2 N"
+    ]
+   }
+  ],
+  "openings": [
+   [
+    "IfcWall Plan 1 E",
+    [
+     "IfcWindow Window 1 E"
+    ]
+   ],
+   [
+    "IfcWall Plan 1 N",
+    [
+     "IfcWindow Window 1 N1"
+    ]
+   ],
+   [
+    "IfcWall Plan 1 N",
+    [
+     "IfcWindow Window 1 N2"
+    ]
+   ],
+   [
+    "IfcWall Plan 1 S",
+    [
+     "IfcDoor Entrance door"
+    ]
+   ],
+   [
+    "IfcWall Plan 1 S",
+    [
+     "IfcWindow Window 1 S"
+    ]
+   ],
+   [
+    "IfcWall Plan 1 W",
+    [
+     "IfcWindow Window 1 W"
+    ]
+   ],
+   [
+    "IfcWall Plan 1 inner",
+    [
+     "IfcDoor Inner door 1"
+    ]
+   ],
+   [
+    "IfcWall Plan 2 E",
+    [
+     "IfcWindow Window 2 E"
+    ]
+   ],
+   [
+    "IfcWall Plan 2 N",
+    [
+     "IfcWindow Window 2 N"
+    ]
+   ],
+   [
+    "IfcWall Plan 2 S",
+    [
+     "IfcWindow Window 2 S"
+    ]
+   ],
+   [
+    "IfcWall Plan 2 inner",
+    [
+     "IfcDoor Inner door 2"
+    ]
+   ]
+  ],
+  "classification": {
+   "Example system": [
+    "IfcProject Project"
+   ],
+   "Example system 21.10": [
+    "IfcWall Plan 1 E",
+    "IfcWall Plan 1 N",
+    "IfcWall Plan 1 S",
+    "IfcWall Plan 1 W",
+    "IfcWall Plan 2 E",
+    "IfcWall Plan 2 N",
+    "IfcWall Plan 2 S",
+    "IfcWall Plan 2 W"
+   ],
+   "Example system 22.10": [
+    "IfcWall Plan 1 inner",
+    "IfcWall Plan 2 inner"
+   ]
+  },
+  "site": [
+   {
+    "site": "IfcSite Provtomten",
+    "latitude": 55.7,
+    "longitude": 13.2,
+    "elevation": 40.0
+   }
+  ],
+  "georeferencing": [
+   {
+    "crs": "EPSG:5845",
+    "vertical_datum": null,
+    "eastings": 386876.654,
+    "northings": 6174159.341,
+    "height": 40.0,
+    "rotation": 0.0,
+    "scale": 1.0
+   }
+  ]
+ }
+}

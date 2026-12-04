@@ -18,10 +18,12 @@ and writes it. IfcOpenShell is imported where it is used, so the module imports 
   (``unread_walls``) by GlobalId.
 - ``_ifc_hold_ids`` and ``_ifc_keep_guard`` keep the STEP ids of a document across versions: an IfcDocumentReference named
   StepIdGuard holds the highest id the document has had, so that a deleted instance's id is never given to another.
+- ``new_model()`` is a new model as a client starts one, and ``facts(model)`` the facts of a model that the conformance cases
+  compare (conformance/README.md): what every copy of the core must give for the same steps, on any version of IfcOpenShell.
 
 The names keep those of the code they came from (Dataspatium's ``python/dataspatium.py``, where the core was written, and
-Dataregium's copy ``opencde/ifcgraph/ops.py``), so that each copy is a diff away from the others; ``ChangeSet``, ``topology`` and
-``ModelOpsError`` are the public names. A host may subclass ``_ChangeSet``: Dataspatium adds the change proposal (``proposal``),
+Dataregium's copy ``opencde/ifcgraph/ops.py``), so that each copy is a diff away from the others; ``ChangeSet``, ``topology``,
+``new_model``, ``facts`` and ``ModelOpsError`` are the public names. A host may subclass ``_ChangeSet``: Dataspatium adds the change proposal (``proposal``),
 and Dataregium names the proposer in the owner histories (``owner_settings``).
 """
 
@@ -29,7 +31,7 @@ import math
 import sys
 
 FORM = "dataspatium-tools/1"
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 
 class ModelOpsError(Exception):
@@ -5561,8 +5563,174 @@ def _ifc_concrete(decl):
 IFC_NEW_SCHEMAS = ("IFC4X3_ADD2", "IFC4", "IFC2X3")
 
 
+# ---- a new model and the facts the conformance cases compare -----------------------------------------------------------------
+def new_model(schema="IFC4X3_ADD2", project="Project", site="Site", building="Building"):
+    """A new model as a client starts one and as the conformance cases start from (conformance/README.md): an IfcProject in metres,
+    square metres, cubic metres and radians, the Model context with its Body and Axis sub-contexts, and an IfcSite with an
+    IfcBuilding, each placed at the origin, without a storey. IFC4X3_ADD2 or IFC4; IFC2X3 needs an owner history on every IfcRoot,
+    which names the application, and so is the host's to make."""
+    import ifcopenshell.api.aggregate
+    import ifcopenshell.api.context
+    import ifcopenshell.api.project
+    import ifcopenshell.api.unit
+    import ifcopenshell.guid
+    schema = str(schema or IFC_NEW_SCHEMAS[0]).upper()
+    if schema not in IFC_NEW_SCHEMAS[:2]:
+        raise DataspatiumError("a new model is IFC4X3_ADD2 or IFC4, not %r" % (schema,))
+    model = ifcopenshell.api.project.create_file(version=schema)
+    root = model.create_entity("IfcProject", GlobalId=ifcopenshell.guid.new(), Name=str(project))
+    units = [ifcopenshell.api.unit.add_si_unit(model, unit_type=kind) for kind in ("LENGTHUNIT", "AREAUNIT", "VOLUMEUNIT", "PLANEANGLEUNIT")]
+    ifcopenshell.api.unit.assign_unit(model, units=units)
+    context = ifcopenshell.api.context.add_context(model, context_type="Model")
+    ifcopenshell.api.context.add_context(model, context_type="Model", context_identifier="Body", target_view="MODEL_VIEW", parent=context)
+    ifcopenshell.api.context.add_context(model, context_type="Model", context_identifier="Axis", target_view="GRAPH_VIEW", parent=context)
+    cs = _ChangeSet(model)
+    the_site = cs.root("IfcSite", site)
+    the_site.CompositionType = "ELEMENT"
+    the_site.ObjectPlacement = cs.placement(None, 0, 0, 0)
+    ifcopenshell.api.aggregate.assign_object(model, products=[the_site], relating_object=root)
+    the_building = cs.root("IfcBuilding", building)
+    the_building.CompositionType = "ELEMENT"
+    the_building.ObjectPlacement = cs.placement(the_site.ObjectPlacement, 0, 0, 0)
+    ifcopenshell.api.aggregate.assign_object(model, products=[the_building], relating_object=the_site)
+    return model
+
+
+# The entities the facts count: the products, the types and the relationships, and the resources that carry meaning of their own.
+FACT_CLASSES = ("IfcProduct", "IfcTypeObject", "IfcRelationship", "IfcMaterial", "IfcMaterialLayerSet", "IfcMaterialLayerSetUsage",
+                "IfcClassification", "IfcClassificationReference", "IfcPropertySet", "IfcElementQuantity", "IfcMapConversion",
+                "IfcProjectedCRS")
+
+
+def facts(model, digits=3):
+    """The facts of a model that the conformance cases compare (conformance/README.md): what every copy of the core must give for
+    the same steps on the same base, on any version of IfcOpenShell. Not the file's bytes, nor the GlobalIds, nor the order of the
+    instances: the classes and how many of each, the storeys and the grid, the elements with their storey, type, material,
+    quantities and properties, the types, the rooms with what bounds them, the openings and what fills them, the classification
+    and the place on earth. Lengths are metres, areas square metres, volumes cubic metres and angles degrees, rounded to `digits`
+    decimals, and every list is sorted. Elements are named by their class and name, which a conformance case keeps unique."""
+    import math
+    import ifcopenshell.util.element as ue
+    import ifcopenshell.util.unit as uu
+    try:
+        scale = float(uu.calculate_unit_scale(model) or 1.0)
+    except Exception:
+        scale = 1.0
+    factors = {"IfcQuantityLength": scale, "IfcQuantityArea": scale ** 2, "IfcQuantityVolume": scale ** 3}
+
+    def num(v, factor=1.0):
+        if v is None or isinstance(v, bool) or not isinstance(v, (int, float)):
+            return v
+        out = round(float(v) * factor, digits)
+        return 0.0 if out == 0 else out
+
+    def plain(v):
+        v = getattr(v, "wrappedValue", v)
+        if v is None or isinstance(v, (bool, str)):
+            return v
+        return num(v) if isinstance(v, (int, float)) else str(v)
+
+    def label(e):
+        return None if e is None else "%s %s" % (e.is_a(), e.Name)
+
+    def sets(definitions):
+        """The values of property sets and quantity sets, as "Set.Name": value."""
+        props, quantities = {}, {}
+        for d in definitions:
+            if d.is_a("IfcElementQuantity"):
+                for q in d.Quantities or ():
+                    quantities["%s.%s" % (d.Name, q.Name)] = num(q[3], factors.get(q.is_a(), 1.0))
+            elif d.is_a("IfcPropertySet"):
+                for p in d.HasProperties or ():
+                    if p.is_a("IfcPropertySingleValue"):
+                        props["%s.%s" % (d.Name, p.Name)] = plain(p.NominalValue)
+                    elif p.is_a("IfcPropertyEnumeratedValue"):
+                        props["%s.%s" % (d.Name, p.Name)] = [plain(v) for v in p.EnumerationValues or ()]
+        return dict(sorted(props.items())), dict(sorted(quantities.items()))
+
+    def own_sets(e):
+        return sets(rel.RelatingPropertyDefinition for rel in (getattr(e, "IsDefinedBy", None) or ()) if rel.is_a("IfcRelDefinesByProperties"))
+
+    def material(owner):
+        m = ue.get_material(owner, should_skip_usage=True)
+        if m is None:
+            return None
+        if m.is_a("IfcMaterialLayerSet"):
+            return [[layer.Material.Name if layer.Material else None, num(layer.LayerThickness, scale)] for layer in m.MaterialLayers]
+        return m.Name if m.is_a("IfcMaterial") else m.is_a()
+
+    def container(e):
+        c = ue.get_container(e) or ue.get_aggregate(e)
+        return c.Name if c is not None else None
+
+    counts = {}
+    for base in FACT_CLASSES:
+        for e in model.by_type(base):
+            counts[e.is_a()] = counts.get(e.is_a(), 0) + 1
+    def height(s):
+        """A storey's elevation: its placement's height in the world, which the core keeps (Elevation is optional)."""
+        if s.ObjectPlacement is not None:
+            import ifcopenshell.util.placement
+            return num(ifcopenshell.util.placement.get_local_placement(s.ObjectPlacement)[2][3], scale)
+        return num(s.Elevation, scale)
+    storeys = sorted(([s.Name, height(s)] for s in model.by_type("IfcBuildingStorey")), key=lambda r: (r[1] or 0, r[0] or ""))
+    grid = sorted("%s %s" % (g.Name, axis.AxisTag) for g in model.by_type("IfcGrid") for axes in (g.UAxes or (), g.VAxes or ()) for axis in axes)
+    elements = []
+    for e in model.by_type("IfcElement"):
+        if e.is_a("IfcFeatureElement"):
+            continue
+        props, quantities = own_sets(e)
+        elements.append({"element": label(e), "predefined_type": getattr(e, "PredefinedType", None), "storey": container(e),
+                         "type": label(ue.get_type(e)), "material": material(e), "quantities": quantities, "properties": props})
+    elements.sort(key=lambda r: (r["element"] or "", r["storey"] or ""))
+    types = []
+    for t in model.by_type("IfcTypeObject"):
+        props, quantities = sets(t.HasPropertySets or ())
+        types.append({"type": label(t), "predefined_type": getattr(t, "PredefinedType", None), "material": material(t),
+                      "properties": props, "quantities": quantities})
+    types.sort(key=lambda r: r["type"] or "")
+    spaces = []
+    for s in model.by_type("IfcSpace"):
+        props, quantities = own_sets(s)
+        bounds = sorted(label(b.RelatedBuildingElement) for b in (s.BoundedBy or ()) if b.RelatedBuildingElement is not None)
+        spaces.append({"space": label(s), "long_name": s.LongName, "storey": container(s), "quantities": quantities,
+                       "properties": props, "bounded_by": bounds})
+    spaces.sort(key=lambda r: r["space"] or "")
+    openings = sorted([label(rel.RelatingBuildingElement), sorted(label(f.RelatedBuildingElement) for f in (rel.RelatedOpeningElement.HasFillings or ()))]
+                      for rel in model.by_type("IfcRelVoidsElement"))
+    classification = {}
+    for rel in model.by_type("IfcRelAssociatesClassification"):
+        ref = system = rel.RelatingClassification
+        while system is not None and system.is_a("IfcClassificationReference"):
+            system = system.ReferencedSource
+        code = getattr(ref, "Identification", None) or getattr(ref, "ItemReference", None)
+        key = " ".join(str(v) for v in (system.Name if system is not None else None, code) if v is not None)
+        classification.setdefault(key, []).extend(label(o) for o in rel.RelatedObjects)
+    classification = {k: sorted(v) for k, v in sorted(classification.items())}
+
+    def degrees(c):
+        if not c:
+            return None
+        parts = list(c) + [0] * (4 - len(c))
+        sign = -1 if any(p < 0 for p in parts) else 1
+        return round(sign * (abs(parts[0]) + abs(parts[1]) / 60.0 + abs(parts[2]) / 3600.0 + abs(parts[3]) / 3.6e9), 6)
+    site = [{"site": label(s), "latitude": degrees(s.RefLatitude), "longitude": degrees(s.RefLongitude),
+             "elevation": num(s.RefElevation, scale)} for s in model.by_type("IfcSite")]
+    georeferencing = []
+    for c in (model.by_type("IfcMapConversion") if model.schema != "IFC2X3" else []):
+        crs = c.TargetCRS
+        a, o = c.XAxisAbscissa, c.XAxisOrdinate
+        georeferencing.append({"crs": crs.Name if crs else None, "vertical_datum": getattr(crs, "VerticalDatum", None),
+                               "eastings": num(c.Eastings), "northings": num(c.Northings), "height": num(c.OrthogonalHeight),
+                               "rotation": num(math.degrees(math.atan2(o, a))) if a is not None and o is not None else 0.0,
+                               "scale": num(c.Scale)})
+    return {"schema": getattr(model, "schema_identifier", None) or model.schema, "counts": dict(sorted(counts.items())), "storeys": storeys, "grid": grid, "elements": elements,
+            "types": types, "spaces": spaces, "openings": openings, "classification": classification, "site": site,
+            "georeferencing": georeferencing}
+
+
 # ---- the public names --------------------------------------------------------------------------------------------------------
 # The names above keep the wheel's, so that each copy of the core is a diff away from the others. These are the ones to use.
 ChangeSet = _ChangeSet
 topology = _ifc_topology
-__all__ = ["FORM", "__version__", "ModelOpsError", "DataspatiumError", "ChangeSet", "topology"]
+__all__ = ["FORM", "__version__", "ModelOpsError", "DataspatiumError", "ChangeSet", "topology", "new_model", "facts", "FACT_CLASSES"]

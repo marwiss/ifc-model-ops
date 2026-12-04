@@ -25,12 +25,16 @@ for every program that models through them: buttons and the mouse, code and AI, 
   STEP ids, moved here from Dataspatium's `python/dataspatium.py`. It checks the catalogue's limits itself, so a client that skips
   the validator is held to them too. Dataspatium runs it in the browser (IfcOpenShell 0.9.1 in Pyodide), and Dataregium has a copy
   taken earlier (IfcOpenShell 0.9.0.post1).
-- **Next:** derived GlobalIds, the conformance cases with a reference house, and the operations from Python (`dm_changeset`).
+- **The conformance cases** are in `conformance/`: a base model, steps and the facts expected, which every copy of the core must
+  give on any version of IfcOpenShell. The first is Provhuset, the reference house: two storeys, typed walls, slabs, a gable roof,
+  doors, windows, rooms, classification and a map conversion. The core makes the base (`new_model`) and the facts (`facts`).
+- **Next:** derived GlobalIds, and the AI tools, constants and the operation reference generated from the catalogue.
 
 Check the catalogue and the core from the repository's root (Python 3.11 or later; the tests that apply operations need
 IfcOpenShell and are skipped without it):
 
     python -I tools/check_catalogue.py
+    python -I tools/conformance.py
     python -I -m unittest discover -s tests
 
 ## Licence
