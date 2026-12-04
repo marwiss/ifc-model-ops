@@ -334,6 +334,22 @@ class HistoryTest(unittest.TestCase):
         about = [x for x in logger.statements if isinstance(x, dict) and x.get("instance") is not None and x["instance"].is_a() in ("IfcOwnerHistory", "IfcPerson", "IfcApplication")]
         self.assertEqual(about, [], "the histories hold IFC's rules")
 
+    def test_application_of_another_version(self):
+        """A file with the application in another version keeps both: the new one is identified with its version too, since IFC
+        makes the identifier unique (UR1) and the full name with the version (UR2); the same version again reuses it."""
+        model = base_model()
+        old = model.create_entity("IfcApplication", model.create_entity("IfcOrganization", "Provbolaget", "Provbolaget"), "0.9", "Provprogrammet", "Prov")
+        model.create_entity("IfcOwnerHistory", model.create_entity("IfcPersonAndOrganization", model.create_entity("IfcPerson", "user", "User"), old.ApplicationDeveloper),
+                            old, ChangeAction="NOCHANGE", CreationDate=1)
+        for when in (1000, 2000):
+            core.ChangeSet(model, history={"application": self.APP, "time": when}).apply([{"tool": "create_storeys_and_grid", "storeys": [{"name": "Plan %d" % when, "elevation": when / 1000.0}]}])
+        apps = sorted((x.ApplicationIdentifier, x.Version) for x in model.by_type("IfcApplication"))
+        self.assertEqual(apps, [("Prov", "0.9"), ("Prov 1.0", "1.0")])
+        import ifcopenshell.validate
+        logger = ifcopenshell.validate.json_logger()
+        ifcopenshell.validate.validate(model, logger)
+        self.assertEqual([x for x in logger.statements if "IfcApplication" in str(x.get("message", "")) or (x.get("instance") is not None and x["instance"].is_a("IfcApplication"))], [])
+
     def test_without_history_as_before(self):
         model = base_model()
         core.ChangeSet(model).apply(DerivedGlobalIdTest.OPS)

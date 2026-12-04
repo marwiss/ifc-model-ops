@@ -38,7 +38,8 @@ for every program that models through them: buttons and the mouse, code and AI, 
 - **An owner history per change set** (1.4.0): with `ChangeSet(model, history={"application": {...}, "time": …})` what the change
   set made shares one IfcOwnerHistory ADDED, and each element it changed gets a MODIFIED copy of the history it had, with the
   creation date kept. The owning user names no person (the person "user" of the application's developer), so no personal data
-  comes into the model. Without `history` nothing changes.
+  comes into the model. Without `history` nothing changes. Since 1.4.1 a file that has the application in another version keeps
+  it, and the new one is identified with its version too, since IFC makes the application's identifier unique.
 - **Next:** the AI tools, constants and the operation reference generated from the catalogue.
 
 Check the catalogue and the core from the repository's root (Python 3.11 or later; the tests that apply operations need

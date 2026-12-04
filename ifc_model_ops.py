@@ -34,7 +34,7 @@ import sys
 import threading
 
 FORM = "dataspatium-tools/1"
-__version__ = "1.4.0"
+__version__ = "1.4.1"
 
 
 class ModelOpsError(Exception):
@@ -5098,16 +5098,22 @@ class _ChangeSet:
         return {"application": {k: app[k].strip() for k in ("identifier", "name", "version", "developer")}, "time": when}
 
     def history_application(self):
-        """The IfcApplication of the history: the file's of the same identifier and version, else a new one, with its developer
-        organisation (the file's of the same identification, else a new one)."""
+        """The IfcApplication of the history, with its developer organisation (the file's of the same identification, else a new
+        one). IFC's rules make ApplicationIdentifier unique in a file (UR1) and the full name with the version too (UR2), so the
+        file's application of the same version and identifier or full name is taken; when the file has the identifier with another
+        version, the new one is identified with its version as well ("Dataspatium 0.4.0")."""
         a = self.history["application"]
-        for x in self.m.by_type("IfcApplication"):
-            if x.ApplicationIdentifier == a["identifier"] and x.Version == a["version"]:
+        apps = list(self.m.by_type("IfcApplication"))
+        identifier = a["identifier"]
+        if any(x.ApplicationIdentifier == identifier and x.Version != a["version"] for x in apps):
+            identifier = ("%s %s" % (identifier, a["version"]))[:self.HISTORY_TEXT]
+        for x in apps:
+            if x.Version == a["version"] and (x.ApplicationIdentifier in (a["identifier"], identifier) or x.ApplicationFullName == a["name"]):
                 return x
         developer = next((o for o in self.m.by_type("IfcOrganization") if o[0] == a["developer"]), None)
         if developer is None:
             developer = self.m.create_entity("IfcOrganization", a["developer"], a["developer"])  # Identification (Id in IFC2X3), Name
-        return self.m.create_entity("IfcApplication", developer, a["version"], a["name"], a["identifier"])
+        return self.m.create_entity("IfcApplication", developer, a["version"], a["name"], identifier)
 
     def neutral_user(self, organisation):
         """The owning user that names no person: the person "user" (family name "User", no given name, no addresses) of the
