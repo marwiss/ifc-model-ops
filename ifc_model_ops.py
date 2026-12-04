@@ -5775,8 +5775,9 @@ def facts(model, digits=3):
     def height(s):
         """A storey's elevation: its placement's height in the world, which the core keeps (Elevation is optional)."""
         if s.ObjectPlacement is not None:
-            import ifcopenshell.util.placement
-            return num(ifcopenshell.util.placement.get_local_placement(s.ObjectPlacement)[2][3], scale)
+            import ifcopenshell.util.placement as placement
+            at = getattr(placement, "get_local_placement", None) or placement.get_placement  # get_placement since 0.9.1
+            return num(at(s.ObjectPlacement)[2][3], scale)
         return num(s.Elevation, scale)
     storeys = sorted(([s.Name, height(s)] for s in model.by_type("IfcBuildingStorey")), key=lambda r: (r[1] or 0, r[0] or ""))
     grid = sorted("%s %s" % (g.Name, axis.AxisTag) for g in model.by_type("IfcGrid") for axes in (g.UAxes or (), g.VAxes or ()) for axis in axes)
