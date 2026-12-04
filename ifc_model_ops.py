@@ -34,7 +34,7 @@ import sys
 import threading
 
 FORM = "dataspatium-tools/1"
-__version__ = "1.4.1"
+__version__ = "1.5.0"
 
 
 class ModelOpsError(Exception):
@@ -1983,6 +1983,146 @@ class _ChangeSet:
                     if target is not e:
                         self.touch(target)
             self.touch(e)
+
+    MAX_DENSITY = 30000.0  # kg/m³, above the densest metal
+    RESOURCE_FIELDS = ("library", "version", "date", "library_uri", "code", "name", "uri")
+
+    def op_set_material(self, op):
+        """Facts of materials the model has, by their name: the category (IfcMaterial.Category, one of MATERIAL_CATEGORIES; it
+        replaces the one a material has), the density (Pset_MaterialCommon.MassDensity, kg/m³, in the file's unit of mass density)
+        and the resource of a library the material stands for, such as a building product of a climate database. The resource is an
+        IfcLibraryReference (Identification its code, Name its name, Location its address) related to the materials through an
+        IfcExternalReferenceRelationship, and it replaces a material's reference of the same library. IFC4 relates the reference to
+        an IfcLibraryInformation with the library's name, version, date and address. IFC 4.3 discourages IfcLibraryInformation for
+        the convention of an address that names the version: there the library's name is the reference's Description, and the
+        IfcLibraryInformation is written only when the reference's address does not name the library's version. IFC2X3 has neither
+        the category nor a place for a material's references, which a note says; its density goes to IfcExtendedMaterialProperties.
+        Every material of the name takes the facts; nothing is fetched, the facts come from the call."""
+        name = str(op.get("material") or "").strip()
+        if not name:
+            raise DataspatiumError("material (the name of one of the model's materials) is required")
+        category = str(op.get("category") or "").strip().lower() or None
+        if category is not None and category not in self.MATERIAL_CATEGORIES:
+            raise DataspatiumError("category must be one of %s, or null" % ", ".join(self.MATERIAL_CATEGORIES))
+        density = op.get("density")
+        if density is not None:
+            density = self.number_of("density", density, "kg/m³")
+            if not 0 < density <= self.MAX_DENSITY:
+                raise DataspatiumError("density is kg/m³ above 0 and at most %g, not %g" % (self.MAX_DENSITY, density))
+        resource = self.resource_of(op.get("resource"))
+        if category is None and density is None and resource is None:
+            raise DataspatiumError("give a category, a density, a resource or more of them")
+        materials = [x for x in self.m.by_type("IfcMaterial") if str(x.Name or "") == name]
+        if not materials:
+            names = sorted({str(x.Name) for x in self.m.by_type("IfcMaterial") if x.Name})
+            raise DataspatiumError("the model has no material named %r; its materials are %s" % (name, ", ".join(names[:30]) or "none"))
+        if self.m.schema == "IFC2X3":
+            left = [w for w, v in (("the category", category), ("the resource", resource)) if v is not None]
+            if left:
+                self.note_once("IFC2X3 has no place for a material's category or references, so %s of %s %s left out"
+                               % (" and ".join(left), name, "were" if len(left) > 1 else "was"))
+            category = resource = None
+        if density is not None:
+            template, pset = self.property_template("Pset_MaterialCommon")
+            values = self.checked_properties(template, pset, {"MassDensity": density / self.density_scale()})
+        for mat in materials:
+            if category is not None:
+                mat.Category = category
+            if density is not None:
+                self.put_properties(mat, template, pset, values)
+            if resource is not None:
+                self.refer(mat, resource)
+            self._step_touched.add(mat.id())  # the material is what the step changed
+
+    def resource_of(self, given):
+        """set_material's resource checked: None, or {library, name} with the optional version, date (YYYY-MM-DD), library_uri, code
+        and uri, each a text or None."""
+        if given is None:
+            return None
+        if not isinstance(given, dict):
+            raise DataspatiumError("resource is an object {library, version, date, library_uri, code, name, uri}, or null")
+        unknown = sorted(k for k in given if k not in self.RESOURCE_FIELDS)
+        if unknown:
+            raise DataspatiumError("resource has no field %s; its fields are %s" % (", ".join(unknown), ", ".join(self.RESOURCE_FIELDS)))
+        out = {k: (str(given.get(k)).strip() or None) if given.get(k) is not None else None for k in self.RESOURCE_FIELDS}
+        if not out["library"] or not out["name"]:
+            raise DataspatiumError("a resource needs the library's name (library) and its own name (name)")
+        date = out["date"]
+        if date is not None and not (len(date) == 10 and date[4] == "-" and date[7] == "-" and date.replace("-", "").isdigit()):
+            raise DataspatiumError("resource.date is a date, YYYY-MM-DD, not %r" % date)
+        return out
+
+    def density_scale(self):
+        """The file's unit of mass density in kg/m³: 1 without a MASSDENSITYUNIT in the project's units (IFC's SI unit), else the
+        product of its SI units with their prefixes; a unit converted from another (IfcConversionBasedUnit) is an error."""
+        import ifcopenshell.util.unit
+        project = next(iter(self.m.by_type("IfcProject")), None)
+        units = getattr(getattr(project, "UnitsInContext", None), "Units", None) or ()
+        unit = next((u for u in units if u.is_a("IfcDerivedUnit") and str(u.UnitType) == "MASSDENSITYUNIT"), None)
+        if unit is None:
+            return 1.0
+        scale = 1.0
+        for part in unit.Elements or ():
+            named = part.Unit
+            if not named.is_a("IfcSIUnit"):
+                raise DataspatiumError("the project's unit of mass density is not made of SI units; set_material writes kg/m³ only in such a unit")
+            factor = ifcopenshell.util.unit.get_prefix_multiplier(named.Prefix) if named.Prefix else 1.0
+            if str(named.Name) == "GRAM":
+                factor /= 1000.0
+            scale *= factor ** part.Exponent
+        return scale
+
+    def library_of(self, ref):
+        """The name of the library a reference is of: its IfcLibraryInformation's, else its Description (IFC 4.3's form)."""
+        info = getattr(ref, "ReferencedLibrary", None)
+        return str(info.Name or "") if info is not None and info.is_a("IfcLibraryInformation") else str(getattr(ref, "Description", None) or "")
+
+    def refer(self, mat, r):
+        """A material's reference to a library's resource (op_set_material), made or reused, in place of its other reference of the
+        same library."""
+        uri = r["uri"] or r["library_uri"]
+        info_needed = self.m.schema == "IFC4" or bool((r["version"] and r["version"] not in (uri or "")) or (r["date"] and not uri))
+        when = (r["date"] + "T00:00:00") if r["date"] else None
+        info = None
+        if info_needed:
+            info = next((x for x in self.m.by_type("IfcLibraryInformation") if str(x.Name or "") == r["library"]
+                         and (x.Version or None) == r["version"] and (x.Location or None) == r["library_uri"]), None)
+            if info is None:
+                info = self.m.create_entity("IfcLibraryInformation", Name=r["library"], Version=r["version"], VersionDate=when, Location=r["library_uri"])
+            elif when and not info.VersionDate:
+                info.VersionDate = when
+        description = None if info is not None else r["library"]
+
+        def same(x):
+            return (self.library_of(x) == r["library"] and (getattr(x, "ReferencedLibrary", None) == info)
+                    and (x.Identification or None) == r["code"] and (x.Location or None) == uri
+                    and (r["code"] is not None or str(x.Name or "") == r["name"]))
+        ref = next((x for x in self.m.by_type("IfcLibraryReference") if same(x)), None)
+        if ref is None:
+            ref = self.m.create_entity("IfcLibraryReference", Location=uri, Identification=r["code"], Name=r["name"],
+                                       Description=description, ReferencedLibrary=info)
+        for rel in list(getattr(mat, "HasExternalReferences", None) or ()):
+            old = rel.RelatingReference
+            if old == ref or not old.is_a("IfcLibraryReference") or self.library_of(old) != r["library"]:
+                continue
+            rel.RelatedResourceObjects = [x for x in rel.RelatedResourceObjects if x != mat]
+            if not rel.RelatedResourceObjects:
+                self.m.remove(rel)
+            self.drop_unused(old)
+        rel = next((x for x in self.m.by_type("IfcExternalReferenceRelationship") if x.RelatingReference == ref), None)
+        if rel is None:
+            self.m.create_entity("IfcExternalReferenceRelationship", RelatingReference=ref, RelatedResourceObjects=[mat])
+        elif mat not in rel.RelatedResourceObjects:
+            rel.RelatedResourceObjects = list(rel.RelatedResourceObjects) + [mat]
+
+    def drop_unused(self, ref):
+        """A library reference nothing uses any more, and then its IfcLibraryInformation when nothing uses that either."""
+        if self.m.get_total_inverses(ref):
+            return
+        info = getattr(ref, "ReferencedLibrary", None)
+        self.m.remove(ref)
+        if info is not None and info.is_a("IfcLibraryInformation") and not self.m.get_total_inverses(info):
+            self.m.remove(info)
 
     def stair_parts(self, e):
         """The flights (IfcStairFlight) and landings (IfcSlab LANDING) a stair aggregates; none for anything else."""
@@ -5853,15 +5993,16 @@ def new_model(schema="IFC4X3_ADD2", project="Project", site="Site", building="Bu
 # The entities the facts count: the products, the types and the relationships, and the resources that carry meaning of their own.
 FACT_CLASSES = ("IfcProduct", "IfcTypeObject", "IfcRelationship", "IfcMaterial", "IfcMaterialLayerSet", "IfcMaterialLayerSetUsage",
                 "IfcClassification", "IfcClassificationReference", "IfcPropertySet", "IfcElementQuantity", "IfcMapConversion",
-                "IfcProjectedCRS")
+                "IfcProjectedCRS", "IfcMaterialProperties", "IfcLibraryInformation", "IfcLibraryReference",
+                "IfcExternalReferenceRelationship")
 
 
 def facts(model, digits=3):
     """The facts of a model that the conformance cases compare (conformance/README.md): what every copy of the core must give for
     the same steps on the same base, on any version of IfcOpenShell. Not the file's bytes, nor the GlobalIds, nor the order of the
     instances: the classes and how many of each, the storeys and the grid, the elements with their storey, type, material,
-    quantities and properties, the types, the rooms with what bounds them, the openings and what fills them, the classification
-    and the place on earth. Lengths are metres, areas square metres, volumes cubic metres and angles degrees, rounded to `digits`
+    quantities and properties, the types, the materials with their category, properties and library references (since 1.5.0), the
+    rooms with what bounds them, the openings and what fills them, the classification and the place on earth. Lengths are metres, areas square metres, volumes cubic metres and angles degrees, rounded to `digits`
     decimals, and every list is sorted. Elements are named by their class and name, which a conformance case keeps unique."""
     import math
     import ifcopenshell.util.element as ue
@@ -5919,7 +6060,11 @@ def facts(model, digits=3):
 
     counts = {}
     for base in FACT_CLASSES:
-        for e in model.by_type(base):
+        try:
+            found = model.by_type(base)
+        except RuntimeError:  # a class the file's schema lacks (IFC2X3 has no IfcExternalReferenceRelationship)
+            continue
+        for e in found:
             counts[e.is_a()] = counts.get(e.is_a(), 0) + 1
     def height(s):
         """A storey's elevation: its placement's height in the world, which the core keeps (Elevation is optional)."""
@@ -5951,6 +6096,27 @@ def facts(model, digits=3):
         spaces.append({"space": label(s), "long_name": s.LongName, "storey": container(s), "quantities": quantities,
                        "properties": props, "bounded_by": bounds})
     spaces.sort(key=lambda r: r["space"] or "")
+    materials = []
+    for m in model.by_type("IfcMaterial"):
+        props = {}
+        held = getattr(m, "HasProperties", None)  # IFC4; IFC2X3's IfcExtendedMaterialProperties name their material without an inverse
+        if held is None and model.schema == "IFC2X3":
+            held = [d for d in model.by_type("IfcMaterialProperties") if d.Material == m]
+        for d in held or ():
+            for p in getattr(d, "Properties", None) or getattr(d, "ExtendedProperties", None) or ():
+                if p.is_a("IfcPropertySingleValue"):
+                    props["%s.%s" % (d.Name, p.Name)] = plain(p.NominalValue)
+        refs = []
+        for rel in getattr(m, "HasExternalReferences", None) or ():
+            r = rel.RelatingReference
+            if r.is_a("IfcLibraryReference"):
+                info = r.ReferencedLibrary if r.ReferencedLibrary is not None and r.ReferencedLibrary.is_a("IfcLibraryInformation") else None
+                refs.append({"library": info.Name if info is not None else r.Description, "version": info.Version if info is not None else None,
+                             "code": r.Identification, "name": r.Name, "uri": r.Location})
+        refs.sort(key=lambda x: tuple(str(x[k] or "") for k in ("library", "version", "code", "name", "uri")))
+        materials.append({"material": m.Name, "category": getattr(m, "Category", None), "properties": dict(sorted(props.items())),
+                          "references": refs})
+    materials.sort(key=lambda r: (r["material"] or "", r["category"] or ""))
     openings = sorted([label(rel.RelatingBuildingElement), sorted(label(f.RelatedBuildingElement) for f in (rel.RelatedOpeningElement.HasFillings or ()))]
                       for rel in model.by_type("IfcRelVoidsElement"))
     classification = {}
@@ -5980,7 +6146,7 @@ def facts(model, digits=3):
                                "rotation": num(math.degrees(math.atan2(o, a))) if a is not None and o is not None else 0.0,
                                "scale": num(c.Scale)})
     return {"schema": getattr(model, "schema_identifier", None) or model.schema, "counts": dict(sorted(counts.items())), "storeys": storeys, "grid": grid, "elements": elements,
-            "types": types, "spaces": spaces, "openings": openings, "classification": classification, "site": site,
+            "types": types, "materials": materials, "spaces": spaces, "openings": openings, "classification": classification, "site": site,
             "georeferencing": georeferencing}
 
 

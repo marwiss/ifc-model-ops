@@ -363,6 +363,114 @@ class HistoryTest(unittest.TestCase):
                     core.ChangeSet(base_model(), history=bad)
 
 
+@unittest.skipUnless(HAS_IFCOPENSHELL, "needs IfcOpenShell")
+class MaterialTest(unittest.TestCase):
+    """set_material (1.5.0): a material's category, density and library resource on IFC's own places."""
+    TYPE = [{"tool": "create_storeys_and_grid", "storeys": [{"name": "Plan 1", "elevation": 0}], "grid": None},
+            {"tool": "define_type", "kind": "slab", "name": "BJ1", "predefined_type": "FLOOR",
+             "layers": [{"material": "Concrete", "thickness": 0.25, "category": None, "role": "load_bearing"}]}]
+    DB = {"library": "Example climate database", "version": "2.0", "date": "2026-01-15", "library_uri": "https://example.org/climate/2.0",
+          "code": "R-042", "name": "Concrete, building", "uri": None}
+
+    def step(self, **kw):
+        return dict({"tool": "set_material", "material": "Concrete", "category": None, "density": None, "resource": None}, **kw)
+
+    def applied(self, steps, schema="IFC4X3_ADD2"):
+        model = base_model(schema)
+        cs = core.ChangeSet(model)
+        cs.apply(self.TYPE + steps)
+        return model, cs
+
+    def test_category_density_and_resource(self):
+        """IFC 4.3: the category, MassDensity in the material's Pset_MaterialCommon, and the resource as an IfcLibraryReference whose
+        address names the version, so without an IfcLibraryInformation, related to the material by an IfcExternalReferenceRelationship."""
+        model, cs = self.applied([self.step(category="concrete", density=2400, resource=self.DB)])
+        mat = next(m for m in model.by_type("IfcMaterial") if m.Name == "Concrete")
+        self.assertEqual(mat.Category, "concrete")
+        ref = model.by_type("IfcLibraryReference")
+        self.assertEqual([(r.Identification, r.Name, r.Location, r.Description, r.ReferencedLibrary) for r in ref],
+                         [("R-042", "Concrete, building", "https://example.org/climate/2.0", "Example climate database", None)])
+        self.assertEqual(list(model.by_type("IfcLibraryInformation")), [], "IFC 4.3 discourages it, and the address names the version")
+        rel = model.by_type("IfcExternalReferenceRelationship")
+        self.assertEqual([(r.RelatingReference, list(r.RelatedResourceObjects)) for r in rel], [(ref[0], [mat])])
+        facts = core.facts(model)
+        concrete = next(m for m in facts["materials"] if m["material"] == "Concrete")
+        self.assertEqual(concrete, {"material": "Concrete", "category": "concrete", "properties": {"Pset_MaterialCommon.MassDensity": 2400.0},
+                                    "references": [{"library": "Example climate database", "version": None, "code": "R-042",
+                                                    "name": "Concrete, building", "uri": "https://example.org/climate/2.0"}]})
+        self.assertEqual(cs.step_log[2]["changed"], [mat.id()], "the material is what the step changed")
+        self.assertEqual(cs.findings()[1], 0, cs.findings()[0][:5])
+
+    def test_resource_replaced_within_its_library(self):
+        """Another resource of the same library replaces the first, which goes when nothing else uses it; one of another library
+        is kept beside it; the same resource twice is one reference."""
+        other = dict(self.DB, library="Another database", code="X-1", library_uri="https://example.org/other/7", version="7")
+        model, _ = self.applied([self.step(resource=self.DB), self.step(resource=dict(self.DB, code="R-043", name="Concrete, low carbon")),
+                                 self.step(resource=other), self.step(resource=other)])
+        refs = sorted((r.Description, r.Identification) for r in model.by_type("IfcLibraryReference"))
+        self.assertEqual(refs, [("Another database", "X-1"), ("Example climate database", "R-043")])
+        self.assertEqual(len(model.by_type("IfcExternalReferenceRelationship")), 2)
+
+    def test_library_information_where_needed(self):
+        """IFC 4.3 writes the IfcLibraryInformation when the address does not name the version; IFC4 always does, with the date."""
+        bare = dict(self.DB, library_uri="https://example.org/climate")
+        model, _ = self.applied([self.step(resource=bare)])
+        info = model.by_type("IfcLibraryInformation")
+        self.assertEqual([(i.Name, i.Version, i.VersionDate, i.Location) for i in info],
+                         [("Example climate database", "2.0", "2026-01-15T00:00:00", "https://example.org/climate")])
+        self.assertEqual(model.by_type("IfcLibraryReference")[0].Description, None, "the library names itself")
+        model, cs = self.applied([self.step(density=2400, resource=self.DB)], schema="IFC4")
+        info = model.by_type("IfcLibraryInformation")
+        self.assertEqual([(i.Name, i.Version, i.VersionDate) for i in info], [("Example climate database", "2.0", "2026-01-15T00:00:00")])
+        concrete = next(m for m in core.facts(model)["materials"] if m["material"] == "Concrete")
+        self.assertEqual([(r["library"], r["version"], r["code"]) for r in concrete["references"]], [("Example climate database", "2.0", "R-042")])
+        self.assertEqual(cs.findings()[1], 0, cs.findings()[0][:5])
+
+    def test_density_in_the_file_unit(self):
+        """A project whose unit of mass density is g/cm³ takes 2400 kg/m³ as 2.4."""
+        import ifcopenshell.api.unit
+        model = base_model()
+        gram = model.create_entity("IfcSIUnit", UnitType="MASSUNIT", Name="GRAM")
+        cm = model.create_entity("IfcSIUnit", UnitType="LENGTHUNIT", Prefix="CENTI", Name="METRE")
+        unit = model.create_entity("IfcDerivedUnit", UnitType="MASSDENSITYUNIT", Elements=[
+            model.create_entity("IfcDerivedUnitElement", Unit=gram, Exponent=1), model.create_entity("IfcDerivedUnitElement", Unit=cm, Exponent=-3)])
+        ifcopenshell.api.unit.assign_unit(model, units=[unit])
+        core.ChangeSet(model).apply(self.TYPE + [self.step(density=2400)])
+        concrete = next(m for m in core.facts(model)["materials"] if m["material"] == "Concrete")
+        self.assertEqual(concrete["properties"], {"Pset_MaterialCommon.MassDensity": 2.4})
+
+    def test_ifc2x3(self):
+        """IFC2X3 takes the density in IfcExtendedMaterialProperties and has no place for the category or the resource: a note."""
+        import ifcopenshell
+        import ifcopenshell.api.material
+        import ifcopenshell.guid
+        model = ifcopenshell.file(schema="IFC2X3")
+        units = model.create_entity("IfcUnitAssignment", Units=[model.create_entity("IfcSIUnit", UnitType="LENGTHUNIT", Name="METRE")])
+        history = model.create_entity("IfcOwnerHistory", ChangeAction="ADDED", CreationDate=0)
+        model.create_entity("IfcProject", GlobalId=ifcopenshell.guid.new(), OwnerHistory=history, Name="P", UnitsInContext=units)
+        ifcopenshell.api.material.add_material(model, name="Concrete")
+        cs = core.ChangeSet(model)
+        cs.apply([self.step(category="concrete", density=2400, resource=self.DB)])
+        self.assertEqual(core.facts(model)["materials"], [{"material": "Concrete", "category": None,
+                                                           "properties": {"Pset_MaterialCommon.MassDensity": 2400.0}, "references": []}])
+        self.assertTrue(any("the category and the resource of Concrete were left out" in n for n in cs.notes), cs.notes)
+
+    def test_refused(self):
+        for bad, words in ((self.step(material="Clay", density=1800), "no material named 'Clay'"),
+                           (self.step(), "give a category, a density, a resource"),
+                           (self.step(category="mud"), "category must be"),
+                           (self.step(density=0), "above 0"),
+                           (self.step(density=40000), "at most"),
+                           (self.step(resource=dict(self.DB, name=" ")), "its own name"),
+                           (self.step(resource=dict(self.DB, date="15/1/2026")), "YYYY-MM-DD"),
+                           (self.step(resource=dict(self.DB, publisher="X")), "no field publisher")):
+            with self.subTest(words):
+                with self.assertRaises(core.ModelOpsError) as caught:
+                    self.applied([bad])
+                self.assertIn(words, str(caught.exception))
+                self.assertIn("(set_material)", str(caught.exception))
+
+
 def _is_guard(e):
     return core._ifc_is_guard(e)
 

@@ -24,9 +24,10 @@ A case is a JSON file in this folder with these keys:
 | `changeset_id` | Optional: the change set's id, from which the core derives the GlobalIds the steps make (below). With it the facts also hold `global_ids`. |
 
 The facts are the classes and how many of each, the storeys and the grid, the elements with their storey, type, material, quantities
-and properties, the types, the rooms with what bounds them, the openings and what fills them, the classification and the place on
-earth. Lengths are metres, areas square metres, volumes cubic metres and angles degrees, rounded to thousandths, and every list is
-sorted. Two numbers are the same when they lie within 0.0015 of each other.
+and properties, the types, the materials with their category, properties and library references, the rooms with what bounds them,
+the openings and what fills them, the classification and the place on earth. Lengths are metres, areas square metres, volumes cubic
+metres and angles degrees, rounded to thousandths, and every list is sorted. Two numbers are the same when they lie within 0.0015 of
+each other.
 
 The GlobalIds of the base are random, and so are those of a change set without an id, so `facts()` leaves them out. A case with a
 `changeset_id` is applied with `ChangeSet(model, changeset_id=…)`, and its facts add `global_ids`: each GlobalId the change set

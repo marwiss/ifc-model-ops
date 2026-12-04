@@ -1,9 +1,9 @@
 {
  "form": "dataspatium-tools/1",
- "catalogue": "1.0.0",
+ "catalogue": "1.1.0",
  "name": "provhuset",
  "title": "Provhuset, the reference house",
- "description": "A two-storey house of 10 by 8 metres on a made-up lot near Lund: a grid, a wall type with three layers for the outer walls and one for the inner, a slab type, the walls of both storeys with an inner wall each, two floor slabs, a gable roof, a door and windows in the outer walls and a door in each inner wall, two rooms on each storey, the walls classified in an example system, two properties on the outer walls, and the site with its map conversion to SWEREF 99 TM with RH 2000 heights (EPSG:5845). It grows with the phases of the modelling.",
+ "description": "A two-storey house of 10 by 8 metres on a made-up lot near Lund: a grid, a wall type with three layers for the outer walls and one for the inner, a slab type, the walls of both storeys with an inner wall each, two floor slabs, a gable roof, a door and windows in the outer walls and a door in each inner wall, two rooms on each storey, the walls classified in an example system, two properties on the outer walls, the site with its map conversion to SWEREF 99 TM with RH 2000 heights (EPSG:5845), and the concrete's density and its building product in an example climate database. It grows with the phases of the modelling.",
  "base": {
   "schema": "IFC4X3_ADD2"
  },
@@ -634,6 +634,23 @@
     "rotation": 0,
     "site_name": "Provtomten"
    }
+  ],
+  [
+   "set_material",
+   {
+    "material": "Concrete",
+    "category": null,
+    "density": 2400,
+    "resource": {
+     "library": "Example climate database",
+     "version": "2.0",
+     "date": "2026-01-15",
+     "library_uri": "https://example.org/climate/2.0",
+     "code": "R-011",
+     "name": "Concrete, building, C30/37",
+     "uri": null
+    }
+   }
   ]
  ],
  "steps": [
@@ -1200,10 +1217,25 @@
    "northings": 6174159.341,
    "rotation": 0,
    "site_name": "Provtomten"
+  },
+  {
+   "tool": "set_material",
+   "material": "Concrete",
+   "category": null,
+   "density": 2400,
+   "resource": {
+    "library": "Example climate database",
+    "version": "2.0",
+    "date": "2026-01-15",
+    "library_uri": "https://example.org/climate/2.0",
+    "code": "R-011",
+    "name": "Concrete, building, C30/37",
+    "uri": null
+   }
   }
  ],
  "made_with": {
-  "core": "1.4.1",
+  "core": "1.5.0",
   "ifcopenshell": "0.9.0.post1",
   "python": "3.13"
  },
@@ -1216,11 +1248,14 @@
    "IfcClassificationReference": 2,
    "IfcDoor": 3,
    "IfcElementQuantity": 30,
+   "IfcExternalReferenceRelationship": 1,
    "IfcGrid": 1,
+   "IfcLibraryReference": 1,
    "IfcMapConversion": 1,
    "IfcMaterial": 5,
    "IfcMaterialLayerSet": 3,
    "IfcMaterialLayerSetUsage": 12,
+   "IfcMaterialProperties": 1,
    "IfcOpeningElement": 11,
    "IfcProjectedCRS": 1,
    "IfcPropertySet": 31,
@@ -1968,6 +2003,48 @@
      ]
     },
     "quantities": {}
+   }
+  ],
+  "materials": [
+   {
+    "material": "Concrete",
+    "category": "concrete",
+    "properties": {
+     "Pset_MaterialCommon.MassDensity": 2400.0
+    },
+    "references": [
+     {
+      "library": "Example climate database",
+      "version": null,
+      "code": "R-011",
+      "name": "Concrete, building, C30/37",
+      "uri": "https://example.org/climate/2.0"
+     }
+    ]
+   },
+   {
+    "material": "Gypsum board",
+    "category": "gypsum",
+    "properties": {},
+    "references": []
+   },
+   {
+    "material": "Mineral wool",
+    "category": null,
+    "properties": {},
+    "references": []
+   },
+   {
+    "material": "Render",
+    "category": null,
+    "properties": {},
+    "references": []
+   },
+   {
+    "material": "Timber stud",
+    "category": "wood",
+    "properties": {},
+    "references": []
    }
   ],
   "spaces": [

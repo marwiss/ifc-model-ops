@@ -1,5 +1,5 @@
 {
-  "catalogue": "1.0.0",
+  "catalogue": "1.1.0",
   "form": "dataspatium-tools/1",
   "ifcopenshell": {
     "tested": ["0.9.0.post1", "0.9.1"]
@@ -37,7 +37,7 @@
       "value": 200,
       "unit": "characters",
       "applies": "validator",
-      "where": "the texts the validator cuts to this length: names, descriptions, long names, materials, object_type, pset and property names, the classification's fields, storey, crs and site_name"
+      "where": "the texts the validator cuts to this length: names, descriptions, long names, materials, object_type, pset and property names, the classification's fields, set_material's material and resource, storey, crs and site_name"
     },
     "property_value_length": {
       "value": 1000,
@@ -260,7 +260,7 @@
         "plastic",
         "earth"
       ],
-      "where": "IfcMaterial.Category: define_type's layers[].category and material_category, and assign's category"
+      "where": "IfcMaterial.Category: define_type's layers[].category and material_category, assign's category and set_material's category"
     },
     "layer_roles": {
       "values": ["load_bearing", "insulation", "inner_finish", "outer_finish"],
@@ -2367,6 +2367,163 @@
             "storey": null,
             "material": "Steel S355",
             "category": "steel"
+          }
+        }
+      ]
+    },
+    {
+      "name": "set_material",
+      "since": "1.5.0",
+      "effect": "change",
+      "ref": "none",
+      "server": true,
+      "summary": "Give a material of the model its category, its density or the library resource it stands for.",
+      "description": "Facts of the model's material of that name (every material of the name): category is its IFC category (concrete, steel, aluminium, block, brick, stone, wood, glass, gypsum, plastic or earth) and replaces the one it has; density is kg/m³, written as Pset_MaterialCommon.MassDensity; resource is the entry of a library or database the material stands for, such as a building product of a climate database: library is the library's name, version and date (YYYY-MM-DD) its edition, library_uri its address, code the entry's identifier in it, name the entry's name and uri its own address. A resource replaces the material's earlier one from the same library. Give at least one of category, density and resource, the others null. Never invent a resource, a version or a density; take them from the library.",
+      "operation": {
+        "type": "object",
+        "description": "category, density or resource is not null.",
+        "properties": {
+          "tool": {"const": "set_material"},
+          "material": {
+            "type": "string",
+            "maxLength": 200,
+            "pattern": "\\S"
+          },
+          "category": {
+            "type": ["string", "null"],
+            "enum": [
+              "concrete",
+              "steel",
+              "aluminium",
+              "block",
+              "brick",
+              "stone",
+              "wood",
+              "glass",
+              "gypsum",
+              "plastic",
+              "earth",
+              null
+            ],
+            "x-enum": "material_categories"
+          },
+          "density": {
+            "type": ["number", "null"],
+            "exclusiveMinimum": 0,
+            "maximum": 30000
+          },
+          "resource": {
+            "type": ["object", "null"],
+            "properties": {
+              "library": {
+                "type": "string",
+                "maxLength": 200,
+                "pattern": "\\S"
+              },
+              "version": {
+                "type": ["string", "null"],
+                "maxLength": 200
+              },
+              "date": {
+                "type": ["string", "null"],
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+              },
+              "library_uri": {
+                "type": ["string", "null"],
+                "maxLength": 200
+              },
+              "code": {
+                "type": ["string", "null"],
+                "maxLength": 200
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 200,
+                "pattern": "\\S"
+              },
+              "uri": {
+                "type": ["string", "null"],
+                "maxLength": 200
+              }
+            },
+            "required": ["library", "version", "date", "library_uri", "code", "name", "uri"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["tool", "material", "category", "density", "resource"],
+        "additionalProperties": false
+      },
+      "tool": {
+        "type": "object",
+        "properties": {
+          "material": {
+            "type": "string"
+          },
+          "category": {
+            "type": ["string", "null"]
+          },
+          "density": {
+            "type": ["number", "null"]
+          },
+          "resource": {
+            "type": ["object", "null"],
+            "properties": {
+              "library": {
+                "type": "string"
+              },
+              "version": {
+                "type": ["string", "null"]
+              },
+              "date": {
+                "type": ["string", "null"]
+              },
+              "library_uri": {
+                "type": ["string", "null"]
+              },
+              "code": {
+                "type": ["string", "null"]
+              },
+              "name": {
+                "type": "string"
+              },
+              "uri": {
+                "type": ["string", "null"]
+              }
+            }
+          }
+        }
+      },
+      "limits": ["text_length"],
+      "examples": [
+        {
+          "tool": {
+            "material": "Steel S355",
+            "category": null,
+            "density": 7850,
+            "resource": {
+              "library": "Example climate database",
+              "version": "2.0",
+              "date": "2026-01-15",
+              "library_uri": "https://example.org/climate/2.0",
+              "code": "R-042",
+              "name": "Structural steel sections",
+              "uri": null
+            }
+          },
+          "operation": {
+            "tool": "set_material",
+            "material": "Steel S355",
+            "category": null,
+            "density": 7850,
+            "resource": {
+              "library": "Example climate database",
+              "version": "2.0",
+              "date": "2026-01-15",
+              "library_uri": "https://example.org/climate/2.0",
+              "code": "R-042",
+              "name": "Structural steel sections",
+              "uri": null
+            }
           }
         }
       ]

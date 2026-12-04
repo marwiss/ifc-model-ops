@@ -17,9 +17,9 @@ for every program that models through them: buttons and the mouse, code and AI, 
 
 ## Status
 
-- **The catalogue** is `model-ops.json`, version 1.0.0, with the 16 operations of `dataspatium-tools/1` as
+- **The catalogue** is `model-ops.json`, version 1.1.0, with the 16 operations of `dataspatium-tools/1` as
   [Dataspatium](https://github.com/marwiss/Dataspatium), the browser client, and [Dataregium](https://github.com/marwiss/Dataregium),
-  the OpenCDE server, apply them today. Each operation has the schema of the operation in a change set, the schema of the AI tool's
+  the OpenCDE server, applied them when it began, and `set_material` since 1.1.0. Each operation has the schema of the operation in a change set, the schema of the AI tool's
   arguments beside it, the limits and value lists it is checked against, and examples made by running the client's own code.
 - **The core** is `ifc_model_ops.py`: the change set (`ChangeSet`), the topology of the walls (`topology`) and the guard of the
   STEP ids, moved here from Dataspatium's `python/dataspatium.py`. It checks the catalogue's limits itself, so a client that skips
@@ -40,6 +40,12 @@ for every program that models through them: buttons and the mouse, code and AI, 
   creation date kept. The owning user names no person (the person "user" of the application's developer), so no personal data
   comes into the model. Without `history` nothing changes. Since 1.4.1 a file that has the application in another version keeps
   it, and the new one is identified with its version too, since IFC makes the application's identifier unique.
+- **A material's facts** (1.5.0, catalogue 1.1.0): `set_material` gives the model's material of a name its category
+  (IfcMaterial.Category), its density (Pset_MaterialCommon.MassDensity) and the entry of a library it stands for, such as a
+  building product of a climate database: an IfcLibraryReference related to the material through an
+  IfcExternalReferenceRelationship, which replaces the material's earlier reference of the same library. IFC 4.3 discourages
+  IfcLibraryInformation for an address that names the version, so it is written there only when the address does not; IFC4 always
+  writes it. The facts of the conformance cases name the materials with their category, properties and references.
 - **Next:** the AI tools, constants and the operation reference generated from the catalogue.
 
 Check the catalogue and the core from the repository's root (Python 3.11 or later; the tests that apply operations need
