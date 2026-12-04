@@ -161,6 +161,9 @@ def main(argv):
                 print("%s: facts written" % name)
             else:
                 found = compare(case["facts"], got)
+                written = (case.get("made_with") or {}).get("core")
+                if written != made_with()["core"]:
+                    found.append("facts written with core %s, not this core's %s: run with --write" % (written, made_with()["core"]))
         for p in found:
             print("%s: %s" % (name, p))
         problems += len(found)
