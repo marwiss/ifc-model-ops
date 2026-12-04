@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# The package ifc-model-ops (1.7.1): the core as one module and the catalogue beside it as ifc_model_ops.json, which
+# ifc_model_ops.catalogue() reads. No dependencies: the host installs IfcOpenShell (tested with 0.9.0.post1 and 0.9.1).
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ifc-model-ops"
+dynamic = ["version"]
+description = "One catalogue of operations for building and changing IFC models, and one Python core that carries them out with IfcOpenShell."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE", "NOTICE"]
+keywords = ["IFC", "BIM", "openBIM", "IfcOpenShell"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Topic :: Scientific/Engineering",
+]
+
+[project.urls]
+Homepage = "https://github.com/marwiss/ifc-model-ops"
+Source = "https://github.com/marwiss/ifc-model-ops"
+
+[tool.hatch.version]
+path = "ifc_model_ops.py"
+
+[tool.hatch.build.targets.wheel]
+only-include = ["ifc_model_ops.py"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"model-ops.json" = "ifc_model_ops.json"
+
+[tool.hatch.build.targets.sdist]
+only-include = ["ifc_model_ops.py", "model-ops.json", "README.md", "LICENSE", "NOTICE", "pyproject.toml", "conformance", "tests", "tools"]

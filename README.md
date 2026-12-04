@@ -57,6 +57,14 @@ for every program that models through them: buttons and the mouse, code and AI, 
   top of the system down, and hangs the class under them (IfcClassificationReference.ReferencedSource), each parent found by its code
   or made; taking a class off takes the classes above it that nothing else uses. IFC2X3 hangs references only under the system.
   The facts name each class that hangs under another (`class_parents`).
+- **Installable** (1.7.1): `pyproject.toml` makes the repository a package, `ifc-model-ops`, with the module and the catalogue
+  (installed as `ifc_model_ops.json` beside the module), which `ifc_model_ops.catalogue()` reads. It has no dependencies: install
+  IfcOpenShell yourself (the core is tested with 0.9.0.post1 and 0.9.1). Lock a tag, for example with uv:
+
+      uv add "ifc-model-ops @ git+https://github.com/marwiss/ifc-model-ops@v1.7.1"
+
+  or with pip: `pip install "ifc-model-ops @ git+https://github.com/marwiss/ifc-model-ops@v1.7.1"`. The licence's attribution
+  (below) applies to every program that installs it.
 - **Next:** the AI tools, constants and the operation reference generated from the catalogue.
 
 Check the catalogue and the core from the repository's root (Python 3.11 or later; the tests that apply operations need

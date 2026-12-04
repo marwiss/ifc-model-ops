@@ -83,5 +83,40 @@ class ValidatorTest(unittest.TestCase):
         self.assertEqual(problems, ["x: unsupported keyword minLength"])
 
 
+
+class PackageTest(unittest.TestCase):
+    """The package (1.7.1): the module reads its catalogue, and pyproject.toml installs both under the names the module looks for."""
+
+    def test_catalogue_beside_the_module(self):
+        spec = importlib.util.spec_from_file_location("ifc_model_ops_for_test", ROOT / "ifc_model_ops.py")
+        core = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(core)
+        got = core.catalogue()
+        self.assertEqual(got, json.loads((ROOT / "model-ops.json").read_text(encoding="utf-8")))
+        self.assertIn("catalogue", core.__all__)
+        with tempfile.TemporaryDirectory() as tmp:
+            lone = Path(tmp) / "ifc_model_ops.py"
+            lone.write_text((ROOT / "ifc_model_ops.py").read_text(encoding="utf-8"), encoding="utf-8")
+            spec = importlib.util.spec_from_file_location("ifc_model_ops_lone", lone)
+            alone = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(alone)
+            with self.assertRaises(FileNotFoundError):
+                alone.catalogue()
+            (Path(tmp) / "ifc_model_ops.json").write_text(json.dumps({"catalogue": "x"}), encoding="utf-8")
+            self.assertEqual(alone.catalogue(), {"catalogue": "x"}, "the installed name first")
+
+    def test_pyproject(self):
+        import tomllib
+        project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        meta = project["project"]
+        self.assertEqual([meta["name"], meta["license"], meta["requires-python"], meta["dynamic"], meta.get("dependencies", [])],
+                         ["ifc-model-ops", "AGPL-3.0-or-later", ">=3.11", ["version"], []])
+        self.assertEqual(set(meta["license-files"]), {"LICENSE", "NOTICE"})
+        hatch = project["tool"]["hatch"]
+        self.assertEqual(hatch["version"]["path"], "ifc_model_ops.py")
+        self.assertEqual(hatch["build"]["targets"]["wheel"]["only-include"], ["ifc_model_ops.py"])
+        self.assertEqual(hatch["build"]["targets"]["wheel"]["force-include"], {"model-ops.json": "ifc_model_ops.json"})
+
+
 if __name__ == "__main__":
     unittest.main()

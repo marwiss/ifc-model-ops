@@ -6,7 +6,7 @@
 IfcOpenShell, the topology of the walls, and the guard of the STEP ids.
 
 Nothing here reads or writes files or the network, and nothing depends on Pyodide: a host opens the model, hands it to the core
-and writes it. IfcOpenShell is imported where it is used, so the module imports with the standard library alone.
+and writes it. The one file the module reads is the catalogue, and only when ``catalogue()`` is called. IfcOpenShell is imported where it is used, so the module imports with the standard library alone.
 
 - ``ChangeSet(model).apply(ops)`` (``_ChangeSet``) carries out a list of operations, each a JSON object with its tool's name as
   ``tool`` and its arguments beside it, and keeps what it created, changed and deleted (``created``, ``changed``, ``deleted``);
@@ -34,7 +34,7 @@ import sys
 import threading
 
 FORM = "dataspatium-tools/1"
-__version__ = "1.7.0"
+__version__ = "1.7.1"
 
 
 class ModelOpsError(Exception):
@@ -6283,9 +6283,25 @@ def facts(model, digits=3):
             "georeferencing": georeferencing, **({"class_parents": dict(sorted(class_parents.items()))} if class_parents else {})}
 
 
+def catalogue():
+    """The catalogue (model-ops.json) as a dict, for a host that generates its tools or checks steps from it (1.7.1). It lies beside
+    the module: as ``model-ops.json`` in the repository and in a copy of it, as ``ifc_model_ops.json`` where the package is
+    installed (pyproject.toml). Raises FileNotFoundError when a copy of the module was taken without it."""
+    import json
+    import os
+
+    here = os.path.dirname(os.path.abspath(__file__))
+    for name in ("ifc_model_ops.json", "model-ops.json"):
+        path = os.path.join(here, name)
+        if os.path.isfile(path):
+            with open(path, encoding="utf-8") as f:
+                return json.load(f)
+    raise FileNotFoundError("ifc-model-ops: the catalogue is neither ifc_model_ops.json nor model-ops.json in " + here)
+
+
 # ---- the public names --------------------------------------------------------------------------------------------------------
 # The names above keep the wheel's, so that each copy of the core is a diff away from the others. These are the ones to use.
 ChangeSet = _ChangeSet
 topology = _ifc_topology
 __all__ = ["FORM", "__version__", "ModelOpsError", "DataspatiumError", "ChangeSet", "topology", "new_model", "facts", "FACT_CLASSES",
-           "derived_global_id"]
+           "derived_global_id", "catalogue"]
