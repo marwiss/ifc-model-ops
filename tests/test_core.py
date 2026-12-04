@@ -681,6 +681,94 @@ class MaterialClassificationTest(unittest.TestCase):
                     cs.apply([bad])
                 self.assertIn(words, str(caught.exception))
 
+@unittest.skipUnless(HAS_IFCOPENSHELL, "needs IfcOpenShell")
+class DocumentTest(unittest.TestCase):
+    """set_document (1.9.0): a reference to a document outside the model, such as the detailed plan on the IfcSite, written as an
+    IfcDocumentReference related by an IfcRelAssociatesDocument, reused by its identification and taken off again."""
+    BASE = RemoveClassificationTest.BASE
+    PLAN = {"name": "Detaljplan for Provby", "identification": "1280-P2020/1", "location": "https://example.org/plans/1280-P2020-1",
+            "description": "Detailed plan"}
+
+    @staticmethod
+    def doc(ids, remove=False, **fields):
+        op = {"tool": "set_document", "ids": ids, "name": None, "identification": None, "location": None, "description": None}
+        op.update(fields)
+        if remove:
+            op["remove"] = True
+        return op
+
+    @staticmethod
+    def on(model, e):
+        return sorted((r.RelatingDocument.Identification or "", r.RelatingDocument.Name or "") for r in e.HasAssociations or ()
+                      if r.is_a("IfcRelAssociatesDocument"))
+
+    def test_set_reuse_and_remove(self):
+        model = base_model()
+        site = model.by_type("IfcSite")[0]
+        guard = model.create_entity("IfcDocumentReference", Identification="7", Name=core.STEP_ID_GUARD)
+        cs = core.ChangeSet(model)
+        cs.apply(self.BASE + [self.doc([site.GlobalId], **self.PLAN)])
+        refs = [r for r in model.by_type("IfcDocumentReference") if r != guard]
+        self.assertEqual(len(refs), 1)
+        ref = refs[0]
+        self.assertEqual((ref.Location, ref.Identification, ref.Name, ref.Description),
+                         (self.PLAN["location"], self.PLAN["identification"], self.PLAN["name"], "Detailed plan"))
+        self.assertEqual(self.on(model, site), [("1280-P2020/1", "Detaljplan for Provby")])
+        rel = model.by_type("IfcRelAssociatesDocument")[0]
+        self.assertEqual(len(rel.GlobalId), 22)
+        self.assertEqual(core.facts(model)["documents"], {"1280-P2020/1 | Detaljplan for Provby | %s" % self.PLAN["location"]: ["IfcSite %s" % site.Name]})
+        # The same identification again: the reference is changed in place, and the wall joins the same relation.
+        cs.apply([self.doc(["new-2"], identification="1280-P2020/1", name="Detaljplan for Provby, laga kraft", location=self.PLAN["location"])])
+        self.assertEqual([r for r in model.by_type("IfcDocumentReference") if r != guard], [ref], "one reference")
+        self.assertEqual(ref.Name, "Detaljplan for Provby, laga kraft")
+        self.assertEqual(ref.Description, None, "the fields as given")
+        self.assertEqual(len(model.by_type("IfcRelAssociatesDocument")), 1, "one relation")
+        self.assertEqual(sorted(o.id() for o in rel.RelatedObjects), sorted([site.id(), cs.refs["new-2"].id()]))
+        self.assertEqual(cs.findings()[1], 0, cs.findings()[0][:5])
+        cs.apply([self.doc([site.GlobalId], remove=True, identification="1280-P2020/1")])
+        self.assertEqual(self.on(model, site), [], "off the site")
+        self.assertEqual([o.id() for o in rel.RelatedObjects], [cs.refs["new-2"].id()], "the wall keeps it")
+        cs.apply([self.doc(["new-2"], remove=True, identification="1280-P2020/1")])
+        self.assertEqual(list(model.by_type("IfcRelAssociatesDocument")), [], "a relation without elements goes")
+        self.assertEqual(list(model.by_type("IfcDocumentReference")), [guard], "a reference on nothing goes; the guard stays")
+        self.assertNotIn("documents", core.facts(model), "no documents, no key")
+        self.assertEqual(cs.findings()[1], 0, cs.findings()[0][:5])
+
+    def test_by_location_and_name(self):
+        model = base_model()
+        cs = core.ChangeSet(model)
+        cs.apply(self.BASE + [self.doc(["new-2"], location="https://example.org/a"), self.doc(["new-3"], location="https://example.org/a"),
+                              self.doc(["new-2"], name="Drawing A"), self.doc(["new-3"], name="Drawing A")])
+        self.assertEqual(sorted((r.Location or "", r.Name or "") for r in model.by_type("IfcDocumentReference")),
+                         [("", "Drawing A"), ("https://example.org/a", "")], "one reference by location, one by name")
+        self.assertEqual(len(model.by_type("IfcRelAssociatesDocument")), 2)
+
+    def test_ifc2x3(self):
+        import ifcopenshell
+        import ifcopenshell.guid
+        model = ifcopenshell.file(schema="IFC2X3")
+        units = model.create_entity("IfcUnitAssignment", Units=[model.create_entity("IfcSIUnit", UnitType="LENGTHUNIT", Name="METRE")])
+        history = model.create_entity("IfcOwnerHistory", ChangeAction="ADDED", CreationDate=0)
+        project = model.create_entity("IfcProject", GlobalId=ifcopenshell.guid.new(), OwnerHistory=history, Name="P", UnitsInContext=units)
+        cs = core.ChangeSet(model)
+        cs.apply([self.doc([project.id()], **self.PLAN)])
+        ref = model.by_type("IfcDocumentReference")[0]
+        self.assertEqual((ref.ItemReference, ref.Name, ref.Location), ("1280-P2020/1", self.PLAN["name"], self.PLAN["location"]))
+
+    def test_refused(self):
+        model = base_model()
+        cs = core.ChangeSet(model)
+        cs.apply(self.BASE)
+        for bad, words in ((self.doc(["new-2"]), "name, identification or location is required"),
+                           (self.doc(["new-2"], location="not an address"), "location must be an address"),
+                           (self.doc(["new-2"], remove=True, identification="X-1"), "the model has no reference to that document"),
+                           (self.doc([], name="A"), "ids must be a list")):
+            with self.subTest(words):
+                with self.assertRaises(core.ModelOpsError) as caught:
+                    cs.apply([bad])
+                self.assertIn(words, str(caught.exception))
+
+
 def _is_guard(e):
     return core._ifc_is_guard(e)
 

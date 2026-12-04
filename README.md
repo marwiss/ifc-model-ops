@@ -17,9 +17,9 @@ for every program that models through them: buttons and the mouse, code and AI, 
 
 ## Status
 
-- **The catalogue** is `model-ops.json`, version 1.3.0, with the 16 operations of `dataspatium-tools/1` as
+- **The catalogue** is `model-ops.json`, version 1.5.0, with the 16 operations of `dataspatium-tools/1` as
   [Dataspatium](https://github.com/marwiss/Dataspatium), the browser client, and [Dataregium](https://github.com/marwiss/Dataregium),
-  the OpenCDE server, applied them when it began, `set_material` since 1.1.0, `remove_classification` since 1.2.0 and `set_classification`'s `parents` since 1.3.0. Each operation has the schema of the operation in a change set, the schema of the AI tool's
+  the OpenCDE server, applied them when it began, `set_material` since 1.1.0, `remove_classification` since 1.2.0 `set_classification`'s `parents` since 1.3.0, its `materials` since 1.4.0 and `set_document` since 1.5.0. Each operation has the schema of the operation in a change set, the schema of the AI tool's
   arguments beside it, the limits and value lists it is checked against, and examples made by running the client's own code.
 - **The core** is `ifc_model_ops.py`: the change set (`ChangeSet`), the topology of the walls (`topology`) and the guard of the
   STEP ids, moved here from Dataspatium's `python/dataspatium.py`. It checks the catalogue's limits itself, so a client that skips
@@ -61,9 +61,9 @@ for every program that models through them: buttons and the mouse, code and AI, 
   (installed as `ifc_model_ops.json` beside the module), which `ifc_model_ops.catalogue()` reads. It has no dependencies: install
   IfcOpenShell yourself (the core is tested with 0.9.0.post1 and 0.9.1). Lock a tag, for example with uv:
 
-      uv add "ifc-model-ops @ git+https://github.com/marwiss/ifc-model-ops@v1.8.0"
+      uv add "ifc-model-ops @ git+https://github.com/marwiss/ifc-model-ops@v1.9.0"
 
-  or with pip: `pip install "ifc-model-ops @ git+https://github.com/marwiss/ifc-model-ops@v1.8.0"`. The licence's attribution
+  or with pip: `pip install "ifc-model-ops @ git+https://github.com/marwiss/ifc-model-ops@v1.9.0"`. The licence's attribution
   (below) applies to every program that installs it.
 - **A material's class** (1.8.0, catalogue 1.4.0): `set_classification` and `remove_classification` take `materials`, the names
   of the model's materials, beside `ids` or instead of them. IfcRelAssociatesClassification relates no resource, and
@@ -71,6 +71,12 @@ for every program that models through them: buttons and the mouse, code and AI, 
   IfcExternalReferenceRelationship from the same IfcClassificationReference; taking it off removes a relationship left without
   materials and a class nothing else has. IFC2X3 has no place for a material's class, which a note says. The facts name a
   material's class among the classification's objects as `IfcMaterial <name>`.
+- **A document outside the model** (1.9.0, catalogue 1.5.0): `set_document` refers elements, types or the spatial structure to a
+  document that stays outside the model, such as the detailed plan an IfcSite lies in: an IfcDocumentReference with its address
+  (Location), its identity in its register (Identification; ItemReference in IFC2X3), its name and description, related by an
+  IfcRelAssociatesDocument. The model's reference of the same identification, else location, else name, is changed in place, and
+  `remove` takes it off the elements given; a reference on nothing goes. The STEP id guard is never touched. The facts list the
+  documents referred to, with what refers to them, when there are any.
 - **Next:** the AI tools, constants and the operation reference generated from the catalogue.
 
 Check the catalogue and the core from the repository's root (Python 3.11 or later; the tests that apply operations need

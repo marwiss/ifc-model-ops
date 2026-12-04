@@ -25,7 +25,7 @@ A case is a JSON file in this folder with these keys:
 
 The facts are the classes and how many of each, the storeys and the grid, the elements with their storey, type, material, quantities
 and properties, the types, the materials with their category, properties and library references, the rooms with what bounds them,
-the openings and what fills them, the classification and the place on earth. Lengths are metres, areas square metres, volumes cubic
+the openings and what fills them, the classification, the documents referred to (when there are any) and the place on earth. Lengths are metres, areas square metres, volumes cubic
 metres and angles degrees, rounded to thousandths, and every list is sorted. Two numbers are the same when they lie within 0.0015 of
 each other.
 

@@ -1,9 +1,9 @@
 {
  "form": "dataspatium-tools/1",
- "catalogue": "1.4.0",
+ "catalogue": "1.5.0",
  "name": "provhuset",
  "title": "Provhuset, the reference house",
- "description": "A two-storey house of 10 by 8 metres on a made-up lot near Lund: a grid, a wall type with three layers for the outer walls and one for the inner, a slab type, the walls of both storeys with an inner wall each, two floor slabs, a gable roof, a door and windows in the outer walls and a door in each inner wall, two rooms on each storey, the walls classified in an example system, two properties on the outer walls, the site with its map conversion to SWEREF 99 TM with RH 2000 heights (EPSG:5845), the concrete's density and its building product in an example climate database, and the inner walls classed as bearing in a second example system, under its class of bearing walls, a class the upper inner wall then loses, and the concrete and the render classed as mineral materials in the first system, a class the render then loses. It grows with the phases of the modelling.",
+ "description": "A two-storey house of 10 by 8 metres on a made-up lot near Lund: a grid, a wall type with three layers for the outer walls and one for the inner, a slab type, the walls of both storeys with an inner wall each, two floor slabs, a gable roof, a door and windows in the outer walls and a door in each inner wall, two rooms on each storey, the walls classified in an example system, two properties on the outer walls, the site with its map conversion to SWEREF 99 TM with RH 2000 heights (EPSG:5845), the concrete's density and its building product in an example climate database, and the inner walls classed as bearing in a second example system, under its class of bearing walls, a class the upper inner wall then loses, and the concrete and the render classed as mineral materials in the first system, a class the render then loses, and the outer wall type referred to its detail drawing. It grows with the phases of the modelling.",
  "base": {
   "schema": "IFC4X3_ADD2"
  },
@@ -709,6 +709,19 @@
     "code": "M1",
     "name": null
    }
+  ],
+  [
+   "set_document",
+   {
+    "ids": [
+     "new-1"
+    ],
+    "name": "Outer wall detail",
+    "identification": "A-50-001",
+    "location": "https://example.org/details/A-50-001",
+    "description": "Detail of the outer wall",
+    "remove": null
+   }
   ]
  ],
  "steps": [
@@ -1340,10 +1353,20 @@
    "system": "Example system",
    "code": "M1",
    "name": null
+  },
+  {
+   "tool": "set_document",
+   "ids": [
+    "new-1"
+   ],
+   "name": "Outer wall detail",
+   "identification": "A-50-001",
+   "location": "https://example.org/details/A-50-001",
+   "description": "Detail of the outer wall"
   }
  ],
  "made_with": {
-  "core": "1.8.0",
+  "core": "1.9.0",
   "ifcopenshell": "0.9.0.post1",
   "python": "3.13"
  },
@@ -1369,6 +1392,7 @@
    "IfcPropertySet": 31,
    "IfcRelAggregates": 6,
    "IfcRelAssociatesClassification": 5,
+   "IfcRelAssociatesDocument": 1,
    "IfcRelAssociatesMaterial": 15,
    "IfcRelConnectsPathElements": 12,
    "IfcRelContainedInSpatialStructure": 2,
@@ -2383,6 +2407,11 @@
   "class_parents": {
    "Second example system B2": "B"
   },
+  "documents": {
+   "A-50-001 | Outer wall detail | https://example.org/details/A-50-001": [
+    "IfcWallType YV1"
+   ]
+  },
   "global_ids": [
    [
     1,
@@ -3379,6 +3408,12 @@
     2,
     "IfcRelAssociatesClassification",
     "3kmjLE2bMDUQAM306BVxSc"
+   ],
+   [
+    40,
+    1,
+    "IfcRelAssociatesDocument",
+    "0cXvbZD3s1PfPdnFPU10P6"
    ],
    [
     0,

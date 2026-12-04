@@ -1,5 +1,5 @@
 {
-  "catalogue": "1.4.0",
+  "catalogue": "1.5.0",
   "form": "dataspatium-tools/1",
   "ifcopenshell": {
     "tested": ["0.9.0.post1", "0.9.1"]
@@ -31,7 +31,7 @@
       "value": 500,
       "unit": "count",
       "applies": "both",
-      "where": "ids of set_properties, set_classification, assign, transform_elements and delete_elements; materials of set_classification and remove_classification"
+      "where": "ids of set_properties, set_classification, assign, transform_elements, delete_elements and set_document; materials of set_classification and remove_classification"
     },
     "max_parents": {
       "value": 16,
@@ -75,6 +75,13 @@
       "applies": "both",
       "where": "set_responsible_party: organization, user_role, designation, contact_role and contact_person"
     },
+    "document_text_length": {
+      "value": 255,
+      "unit": "characters",
+      "applies": "both",
+      "where": "set_document: name, identification and description"
+    },
+    "location_length": {"value": 2000, "unit": "characters", "applies": "both", "where": "set_document: location"},
     "max_rooms": {"value": 200, "unit": "count", "applies": "both", "where": "create_spaces: rooms"},
     "min_outline_corners": {
       "value": 3,
@@ -3236,6 +3243,79 @@
             "role": "ARCHITECT",
             "designation": "A",
             "contact_role": "project lead"
+          }
+        }
+      ]
+    },
+    {
+      "name": "set_document",
+      "since": "1.9.0",
+      "effect": "change",
+      "ref": "none",
+      "server": true,
+      "summary": "Refer elements to a document outside the model, such as the detailed plan a site lies in.",
+      "description": "Refer elements, types or the spatial structure (ids or refs) to a document that stays outside the model: location is its address (a URI such as https://...), identification its identity in its register (such as the plan's designation), name its title and description what it is; null when not known, and never guessed. Give at least one of name, identification and location. Such as the detailed plan on the IfcSite: the plan stays a plan in its own standard, and the model only points at it. Written in IFC as an IfcDocumentReference related to the elements by an IfcRelAssociatesDocument (ItemReference for identification in IFC2X3, which has no description). The model's reference of the same identification, else of the same location, else of the same name, is changed in place, so a second call adds elements and changes the reference's fields. With remove true the reference comes off the elements given, and a reference on nothing any more is removed.",
+      "operation": {
+        "type": "object",
+        "properties": {
+          "tool": {"const": "set_document"},
+          "ids": {
+            "type": "array",
+            "items": {"type": ["integer", "string"], "minimum": 1, "pattern": "^([0-9A-Za-z_$]{22}|new-[1-9][0-9]*)$"},
+            "minItems": 1,
+            "maxItems": 500
+          },
+          "name": {"type": ["string", "null"], "maxLength": 255},
+          "identification": {"type": ["string", "null"], "maxLength": 255},
+          "location": {"type": ["string", "null"], "maxLength": 2000, "pattern": "^[a-zA-Z][a-zA-Z0-9+.-]*:\\S+$"},
+          "description": {"type": ["string", "null"], "maxLength": 255},
+          "remove": {"type": "boolean"}
+        },
+        "required": ["tool", "ids", "name", "identification", "location", "description"],
+        "additionalProperties": false
+      },
+      "tool": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {"type": ["integer", "string"]}
+          },
+          "name": {
+            "type": ["string", "null"]
+          },
+          "identification": {
+            "type": ["string", "null"]
+          },
+          "location": {
+            "type": ["string", "null"]
+          },
+          "description": {
+            "type": ["string", "null"]
+          },
+          "remove": {
+            "type": ["boolean", "null"]
+          }
+        }
+      },
+      "limits": ["max_ids", "document_text_length", "location_length"],
+      "examples": [
+        {
+          "tool": {
+            "ids": ["new-4"],
+            "name": "Outer wall detail",
+            "identification": "A-50-001",
+            "location": "https://example.org/details/A-50-001",
+            "description": null,
+            "remove": null
+          },
+          "operation": {
+            "tool": "set_document",
+            "ids": ["new-4"],
+            "name": "Outer wall detail",
+            "identification": "A-50-001",
+            "location": "https://example.org/details/A-50-001",
+            "description": null
           }
         }
       ]

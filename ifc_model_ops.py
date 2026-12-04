@@ -34,7 +34,7 @@ import sys
 import threading
 
 FORM = "dataspatium-tools/1"
-__version__ = "1.8.0"
+__version__ = "1.9.0"
 
 
 class ModelOpsError(Exception):
@@ -639,6 +639,14 @@ class _ChangeSet:
             from their bodies (qto_profile, qto_plate, qto_footing, qto_flight), so that the app's own IDS Avfallshantering (AH-02)
             finds their volumes; a member with an IfcMaterialProfileSetUsage (a typed mullion or transom, IFC4 and later) also gets
             an 'Axis' along its body, as IFC4.3 says (member_axis).
+
+    Since 1.9.0 (catalogue 1.5.0; Dataspatium's PLAN 25 step 8 P2, the place in IFC), one new operation:
+
+        set_document {ids, name, identification, location, description, remove}
+            a reference to a document outside the model, such as the detailed plan the site lies in: an IfcDocumentReference
+            (Location the address, Identification its identity in its register, ItemReference in IFC2X3, Name, Description) related
+            to the elements by an IfcRelAssociatesDocument; the model's reference of the same identification, location or name is
+            changed in place, and remove true takes it off the elements given (op_set_document).
     """
 
     CREATES = ("create_wall", "create_slab", "create_roof", "create_opening", "create_spaces", "define_type", "create_element")
@@ -3436,6 +3444,68 @@ class _ChangeSet:
                 self.touch(conversion)
 
     # -- the model's responsible party (recommendation 8 of the study of the IFC and BCF guidelines)
+    def op_set_document(self, op):
+        """A reference to a document outside the model on the elements (1.9.0): an IfcDocumentReference with the document's address
+        (Location), its identity in its register (Identification; ItemReference in IFC2X3), its Name and its Description (none in
+        IFC2X3), related to the elements by an IfcRelAssociatesDocument. Such as the detailed plan a site lies in: its address and its
+        identity at Lantmäteriet on the IfcSite, the plan itself staying in its own standard. A reference is the model's one of the
+        same identification, else of the same location, else of the same name; it is changed in place, so its relation keeps its
+        GlobalId, and a second call adds the elements it is not yet on. With remove true the reference leaves the elements given, and
+        a reference on nothing goes. The STEP id guard (a reference named StepIdGuard) is never touched."""
+        import ifcopenshell.guid
+        import re
+        text = lambda key, n=255: str(op.get(key) or "").strip()[:n] or None  # noqa: E731
+        name, location, ident, about = text("name"), text("location", 2000), text("identification"), text("description")
+        if location is not None and not re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:\S+$", location):
+            raise DataspatiumError("location must be an address (a URI such as https://...), or null")
+        if not name and not ident and not location:
+            raise DataspatiumError("name, identification or location is required: say which document")
+        elements = self.elements(op)
+        for e in elements:
+            if not e.is_a("IfcObjectDefinition"):
+                raise DataspatiumError("#%d is an %s: a document reference goes on elements, types and the spatial structure (project, site, building, storey, space)" % (e.id(), e.is_a()))
+        x2 = self.m.schema == "IFC2X3"
+        refs = [r for r in self.m.by_type("IfcDocumentReference") if not _ifc_is_guard(r)]
+        ident_of = lambda r: (r.ItemReference if x2 else r.Identification) or None  # noqa: E731
+        ref = (next((r for r in refs if ident and ident_of(r) == ident), None)
+               or next((r for r in refs if location and not ident and r.Location == location), None)
+               or next((r for r in refs if name and not ident and not location and r.Name == name), None))
+        rels = [r for r in self.m.by_type("IfcRelAssociatesDocument") if ref is not None and r.RelatingDocument == ref]
+        if op.get("remove"):
+            if ref is None:
+                raise DataspatiumError("the model has no reference to that document")
+            gone = {e.id() for e in elements}
+            for rel in rels:
+                left = [o for o in rel.RelatedObjects if o.id() not in gone]
+                if left:
+                    rel.RelatedObjects = left
+                else:
+                    self.m.remove(rel)
+            for e in elements:
+                self.touch(e)
+            if not self.m.get_inverse(ref):
+                self.m.remove(ref)
+            return
+        if ref is None:
+            ref = self.m.create_entity("IfcDocumentReference")
+        ref.Location = location
+        ref.Name = name
+        if x2:
+            ref.ItemReference = ident
+        else:
+            ref.Identification = ident
+            ref.Description = about
+        on = {o.id() for rel in rels for o in rel.RelatedObjects}
+        new = [e for e in elements if e.id() not in on]
+        if new:
+            if rels:
+                rels[0].RelatedObjects = list(rels[0].RelatedObjects) + new
+            else:
+                rel = self.m.create_entity("IfcRelAssociatesDocument", GlobalId=ifcopenshell.guid.new(), OwnerHistory=self.owner, RelatedObjects=new, RelatingDocument=ref)
+                self.register(rel, ref=False)
+        for e in elements:
+            self.touch(e)
+
     def op_set_responsible_party(self, op):
         """The organisation that answers for the model, its role, designation and contact (see the class's documentation): one
         responsible party per model. The project's assignment to an actor of the same organisation, else of the same role, else
@@ -6178,7 +6248,7 @@ def facts(model, digits=3):
     the same steps on the same base, on any version of IfcOpenShell. Not the file's bytes, nor the GlobalIds, nor the order of the
     instances: the classes and how many of each, the storeys and the grid, the elements with their storey, type, material,
     quantities and properties, the types, the materials with their category, properties and library references (since 1.5.0), the
-    rooms with what bounds them, the openings and what fills them, the classification (a material's too, since 1.8.0) and the place on earth. Lengths are metres, areas square metres, volumes cubic metres and angles degrees, rounded to `digits`
+    rooms with what bounds them, the openings and what fills them, the classification (a material's too, since 1.8.0), the documents referred to (since 1.9.0, when there are any) and the place on earth. Lengths are metres, areas square metres, volumes cubic metres and angles degrees, rounded to `digits`
     decimals, and every list is sorted. Elements are named by their class and name, which a conformance case keeps unique."""
     import math
     import ifcopenshell.util.element as ue
@@ -6332,6 +6402,16 @@ def facts(model, digits=3):
         return round(sign * (abs(parts[0]) + abs(parts[1]) / 60.0 + abs(parts[2]) / 3600.0 + abs(parts[3]) / 3.6e9), 6)
     site = [{"site": label(s), "latitude": degrees(s.RefLatitude), "longitude": degrees(s.RefLongitude),
              "elevation": num(s.RefElevation, scale)} for s in model.by_type("IfcSite")]
+    # The documents referred to (1.9.0): each reference's identification, name and address, with what it is on.
+    documents = {}
+    for rel in model.by_type("IfcRelAssociatesDocument"):
+        d = rel.RelatingDocument
+        if d is None or not d.is_a("IfcDocumentReference") or _ifc_is_guard(d):
+            continue
+        ident = d.ItemReference if model.schema == "IFC2X3" else d.Identification
+        key = " | ".join(str(x) for x in (ident, d.Name, d.Location) if x)
+        documents.setdefault(key, []).extend(label(o) for o in rel.RelatedObjects)
+    documents = {k: sorted(v) for k, v in sorted(documents.items())}
     georeferencing = []
     for c in (model.by_type("IfcMapConversion") if model.schema != "IFC2X3" else []):
         crs = c.TargetCRS
@@ -6342,7 +6422,8 @@ def facts(model, digits=3):
                                "scale": num(c.Scale)})
     return {"schema": getattr(model, "schema_identifier", None) or model.schema, "counts": dict(sorted(counts.items())), "storeys": storeys, "grid": grid, "elements": elements,
             "types": types, "materials": materials, "spaces": spaces, "openings": openings, "classification": classification, "site": site,
-            "georeferencing": georeferencing, **({"class_parents": dict(sorted(class_parents.items()))} if class_parents else {})}
+            "georeferencing": georeferencing, **({"class_parents": dict(sorted(class_parents.items()))} if class_parents else {}),
+            **({"documents": documents} if documents else {})}
 
 
 def catalogue():
