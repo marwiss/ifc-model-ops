@@ -34,7 +34,7 @@ import sys
 import threading
 
 FORM = "dataspatium-tools/1"
-__version__ = "1.7.1"
+__version__ = "1.8.0"
 
 
 class ModelOpsError(Exception):
@@ -757,7 +757,28 @@ class _ChangeSet:
         out = self.elements(op)
         for e in out:
             if not e.is_a("IfcObjectDefinition"):
-                raise DataspatiumError("#%d is an %s: a class goes on elements, types and the spatial structure (site, building, storey, space), not on a resource such as a material or a profile" % (e.id(), e.is_a()))
+                raise DataspatiumError("#%d is an %s: a class goes on elements, types and the spatial structure (site, building, storey, space), not on a resource such as a material or a profile; give a material by its name in materials" % (e.id(), e.is_a()))
+        return out
+
+    def classified_materials(self, op):
+        """The materials of op's `materials` (1.8.0): every IfcMaterial of each name given, as set_material finds them; [] when the
+        field is left out or null. IFC4 and IFC 4.3 relate a class to a material through an IfcExternalReferenceRelationship, since
+        IfcRelAssociatesClassification relates no resource (IfcMaterialClassificationRelationship is deprecated since IFC4)."""
+        names = op.get("materials")
+        if names is None:
+            return []
+        if not isinstance(names, (list, tuple)) or not names:
+            raise DataspatiumError("materials must be a list of the names of the model's materials, or null")
+        if len(names) > self.MAX_IDS:
+            raise DataspatiumError("at most %d materials in one step" % self.MAX_IDS)
+        out = []
+        for given in names:
+            name = str(given or "").strip()
+            found = [x for x in self.m.by_type("IfcMaterial") if name and str(x.Name or "") == name]
+            if not found:
+                known = sorted({str(x.Name) for x in self.m.by_type("IfcMaterial") if x.Name})
+                raise DataspatiumError("the model has no material named %r; its materials are %s" % (name, ", ".join(known[:30]) or "none"))
+            out.extend(x for x in found if x not in out)
         return out
 
     def elements(self, op):
@@ -1947,13 +1968,24 @@ class _ChangeSet:
         related to the project (IFC2X3 relates only references). With parents (1.7.0: the classes above it, from the top of the
         system down, each {code, name, uri}) the class hangs in the system's hierarchy: each parent is the system's reference of its
         code (of its name when it has none), found or made, under the one above it, and the class under the last; a reference found
-        elsewhere in the system is hung where the call says. IFC2X3 hangs references only under the system, which a note says."""
+        elsewhere in the system is hung where the call says. IFC2X3 hangs references only under the system, which a note says.
+        With materials (1.8.0: the names of the model's materials) the class goes on every material of each name too, through an
+        IfcExternalReferenceRelationship; ids may then be left out. IFC2X3 has no place for a material's class, which a note says."""
         import ifcopenshell.api.classification
         import ifcopenshell.guid
         system = str(op.get("system") or "").strip()
         name = str(op.get("name") or "").strip()
         if not system or not name:
             raise DataspatiumError("system and name are required")
+        if op.get("ids") is None and op.get("materials") is None:
+            raise DataspatiumError("give ids (elements, types or the spatial structure), materials (the names of the model's materials) or both")
+        elements = self.classifiable(op) if op.get("ids") is not None else []
+        materials = self.classified_materials(op)
+        if materials and self.m.schema == "IFC2X3":
+            self.note_once("IFC2X3 has no place for a material's class, so %s was not put on %s" % (str(op.get("code") or "").strip() or name, ", ".join(sorted({str(x.Name) for x in materials}))))
+            materials = []
+            if not elements:
+                return
         edition, source, address = (str(op.get(key) or "").strip() or None for key in ("edition", "source", "dictionary_uri"))
         address_attribute = {"IFC4": "Location", "IFC4X3": "Specification"}.get(self.m.schema)
 
@@ -2010,22 +2042,32 @@ class _ChangeSet:
                         parent.Location = p_uri
                 above = parent
             ref.ReferencedSource = above
-        elements = self.classifiable(op)
-        rel = next((r for r in self.m.by_type("IfcRelAssociatesClassification") if r.RelatingClassification == ref), None)
-        if rel is None:
-            rel = self.m.create_entity("IfcRelAssociatesClassification", GlobalId=ifcopenshell.guid.new(), RelatedObjects=elements, RelatingClassification=ref)
-            if self.owner is not None:
-                rel.OwnerHistory = self.owner
-        else:
-            rel.RelatedObjects = list(rel.RelatedObjects) + [e for e in elements if e not in rel.RelatedObjects]
+        if elements:
+            rel = next((r for r in self.m.by_type("IfcRelAssociatesClassification") if r.RelatingClassification == ref), None)
+            if rel is None:
+                rel = self.m.create_entity("IfcRelAssociatesClassification", GlobalId=ifcopenshell.guid.new(), RelatedObjects=elements, RelatingClassification=ref)
+                if self.owner is not None:
+                    rel.OwnerHistory = self.owner
+            else:
+                rel.RelatedObjects = list(rel.RelatedObjects) + [e for e in elements if e not in rel.RelatedObjects]
         for e in elements:
             self.touch(e)
+        if materials:
+            rel = next((r for r in self.m.by_type("IfcExternalReferenceRelationship") if r.RelatingReference == ref), None)
+            if rel is None:
+                self.m.create_entity("IfcExternalReferenceRelationship", RelatingReference=ref, RelatedResourceObjects=materials)
+            else:
+                rel.RelatedResourceObjects = list(rel.RelatedResourceObjects) + [x for x in materials if x not in rel.RelatedResourceObjects]
+            for mat in materials:
+                self._step_touched.add(mat.id())  # the material is what the step changed
 
     def op_remove_classification(self, op):
         """Take a class of a classification system off elements or types: the class with the code (its Identification; ItemReference
         in IFC2X3), else the class of the name, else every class of the system. Only what the element itself is associated with
         goes; a class its type gives stays with the type, which a note names. An IfcRelAssociatesClassification left without
-        objects is removed, and so is a reference nothing else uses; the system (IfcClassification) stays, as the project's."""
+        objects is removed, and so is a reference nothing else uses; the system (IfcClassification) stays, as the project's.
+        With materials (1.8.0: the names of the model's materials) the class comes off every material of each name too, and an
+        IfcExternalReferenceRelationship left without materials is removed; ids may then be left out."""
         system = str(op.get("system") or "").strip()
         if not system:
             raise DataspatiumError("system is required")
@@ -2049,8 +2091,19 @@ class _ChangeSet:
 
         def associated(e):
             return [r for r in (getattr(e, "HasAssociations", None) or ()) if r.is_a("IfcRelAssociatesClassification") and matches(r.RelatingClassification)]
+        if op.get("ids") is None and op.get("materials") is None:
+            raise DataspatiumError("give ids (elements, types or the spatial structure), materials (the names of the model's materials) or both")
         removed = typed = 0
-        for e in self.classifiable(op):
+        for mat in self.classified_materials(op):
+            for rel in [r for r in (getattr(mat, "HasExternalReferences", None) or ()) if matches(r.RelatingReference)]:
+                ref = rel.RelatingReference
+                rel.RelatedResourceObjects = [x for x in rel.RelatedResourceObjects if x != mat]
+                if not rel.RelatedResourceObjects:
+                    self.m.remove(rel)
+                    self.drop_class(ref)
+                removed += 1
+                self._step_touched.add(mat.id())
+        for e in (self.classifiable(op) if op.get("ids") is not None else []):
             rels = associated(e)
             if not rels:
                 import ifcopenshell.util.element as el
@@ -2069,7 +2122,7 @@ class _ChangeSet:
             self.touch(e)
         if not removed and not typed:
             what = "the class %s" % code if code else "the class %r" % name if name else "a class"
-            raise DataspatiumError("none of the elements has %s of %s" % (what, system))
+            raise DataspatiumError("none of the %s has %s of %s" % ("elements or materials" if op.get("materials") is not None else "elements", what, system))
 
     def op_assign(self, op):
         """A storey, a material or both for elements. The spatial structure (site, building, storey, space, zone) and the project take
@@ -6125,7 +6178,7 @@ def facts(model, digits=3):
     the same steps on the same base, on any version of IfcOpenShell. Not the file's bytes, nor the GlobalIds, nor the order of the
     instances: the classes and how many of each, the storeys and the grid, the elements with their storey, type, material,
     quantities and properties, the types, the materials with their category, properties and library references (since 1.5.0), the
-    rooms with what bounds them, the openings and what fills them, the classification and the place on earth. Lengths are metres, areas square metres, volumes cubic metres and angles degrees, rounded to `digits`
+    rooms with what bounds them, the openings and what fills them, the classification (a material's too, since 1.8.0) and the place on earth. Lengths are metres, areas square metres, volumes cubic metres and angles degrees, rounded to `digits`
     decimals, and every list is sorted. Elements are named by their class and name, which a conformance case keeps unique."""
     import math
     import ifcopenshell.util.element as ue
@@ -6250,6 +6303,15 @@ def facts(model, digits=3):
         code = getattr(ref, "Identification", None) or getattr(ref, "ItemReference", None)
         key = " ".join(str(v) for v in (system.Name if system is not None else None, code) if v is not None)
         classification.setdefault(key, []).extend(label(o) for o in rel.RelatedObjects)
+    # A material's class (1.8.0) through an IfcExternalReferenceRelationship, named as "IfcMaterial <name>" among the objects.
+    for rel in (model.by_type("IfcExternalReferenceRelationship") if model.schema != "IFC2X3" else []):
+        ref = system = rel.RelatingReference
+        if not ref.is_a("IfcClassificationReference"):
+            continue
+        while system is not None and system.is_a("IfcClassificationReference"):
+            system = system.ReferencedSource
+        key = " ".join(str(v) for v in (system.Name if system is not None else None, ref.Identification) if v is not None)
+        classification.setdefault(key, []).extend(label(o) for o in rel.RelatedResourceObjects if o.is_a("IfcMaterial"))
     classification = {k: sorted(v) for k, v in sorted(classification.items())}
     # The hierarchy (1.7.0): each class that hangs under another, by system and code (its name without one), and the one above it.
     class_parents = {}

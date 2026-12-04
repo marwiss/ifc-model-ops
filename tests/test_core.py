@@ -597,6 +597,90 @@ class RemoveClassificationTest(unittest.TestCase):
                 self.assertIn(words, str(caught.exception))
 
 
+@unittest.skipUnless(HAS_IFCOPENSHELL, "needs IfcOpenShell")
+class MaterialClassificationTest(unittest.TestCase):
+    """materials (1.8.0) in set_classification and remove_classification: a class on the model's materials by name, written as an
+    IfcExternalReferenceRelationship from the IfcClassificationReference, as IfcRelAssociatesClassification relates no resource."""
+    BASE = RemoveClassificationTest.BASE
+
+    @staticmethod
+    def cls(system, code, name, materials, ids=None):
+        return {"tool": "set_classification", "ids": ids, "materials": materials, "system": system, "code": code, "name": name, "uri": None}
+
+    @staticmethod
+    def rm(system, materials, code=None, ids=None):
+        return {"tool": "remove_classification", "ids": ids, "materials": materials, "system": system, "code": code, "name": None}
+
+    @staticmethod
+    def material_classes(model, name):
+        out = []
+        for m in model.by_type("IfcMaterial"):
+            if m.Name != name:
+                continue
+            for rel in m.HasExternalReferences or ():
+                r = rel.RelatingReference
+                if r.is_a("IfcClassificationReference"):
+                    out.append((r.ReferencedSource.Name, r.Identification, r.Name))
+        return sorted(out)
+
+    def test_set_and_remove(self):
+        model = base_model()
+        cs = core.ChangeSet(model)
+        cs.apply(self.BASE + [{"tool": "assign", "ids": ["new-3"], "storey": None, "material": "Gravel"}])
+        cs.apply([self.cls("System M", "M.21", "Concrete", ["Concrete"]), self.cls("System M", "M.21", "Concrete", ["Gravel"], ids=["new-2"])])
+        self.assertEqual(self.material_classes(model, "Concrete"), [("System M", "M.21", "Concrete")])
+        self.assertEqual(self.material_classes(model, "Gravel"), [("System M", "M.21", "Concrete")])
+        refs = [r for r in model.by_type("IfcClassificationReference") if r.Identification == "M.21"]
+        self.assertEqual(len(refs), 1, "one class for both materials and the wall")
+        rels = model.by_type("IfcExternalReferenceRelationship")
+        self.assertEqual(len(rels), 1, "the second material joins the class's relationship")
+        self.assertEqual(sorted(m.Name for m in rels[0].RelatedResourceObjects), ["Concrete", "Gravel"])
+        self.assertEqual([o.id() for r in model.by_type("IfcRelAssociatesClassification") if r.RelatingClassification == refs[0] for o in r.RelatedObjects], [cs.refs["new-2"].id()],
+                         "the wall by its id, the materials not through IfcRelAssociatesClassification")
+        wall = cs.refs["new-2"]
+        self.assertEqual(core.facts(model)["classification"]["System M M.21"], sorted(["IfcMaterial Concrete", "IfcMaterial Gravel", "%s %s" % (wall.is_a(), wall.Name)]))
+        changed = [r for r in cs.step_log if r["tool"]][-2]["changed"]
+        self.assertEqual(changed, [m.id() for m in model.by_type("IfcMaterial") if m.Name == "Concrete"], "the step changed the material")
+        self.assertEqual(cs.findings()[1], 0, cs.findings()[0][:5])
+        cs.apply([self.rm("System M", ["Concrete"], code="M.21")])
+        self.assertEqual(self.material_classes(model, "Concrete"), [])
+        self.assertEqual(self.material_classes(model, "Gravel"), [("System M", "M.21", "Concrete")], "the other material keeps it")
+        cs.apply([self.rm("System M", ["Gravel"], ids=["new-2"])])
+        self.assertEqual(list(model.by_type("IfcExternalReferenceRelationship")), [], "a relationship without materials goes")
+        self.assertEqual(list(model.by_type("IfcClassificationReference")), [], "a class nothing has any more goes")
+        self.assertIn("System M", [c.Name for c in model.by_type("IfcClassification")], "the system stays")
+        self.assertEqual(cs.findings()[1], 0, cs.findings()[0][:5])
+
+    def test_ifc2x3(self):
+        """IFC2X3 has no place for a material's class: a note, and the elements of the step still get theirs."""
+        import ifcopenshell
+        import ifcopenshell.api.material
+        import ifcopenshell.guid
+        model = ifcopenshell.file(schema="IFC2X3")
+        units = model.create_entity("IfcUnitAssignment", Units=[model.create_entity("IfcSIUnit", UnitType="LENGTHUNIT", Name="METRE")])
+        history = model.create_entity("IfcOwnerHistory", ChangeAction="ADDED", CreationDate=0)
+        model.create_entity("IfcProject", GlobalId=ifcopenshell.guid.new(), OwnerHistory=history, Name="P", UnitsInContext=units)
+        ifcopenshell.api.material.add_material(model, name="Concrete")
+        cs = core.ChangeSet(model)
+        cs.apply([self.cls("System M", "M.21", "Concrete", ["Concrete"])])
+        self.assertTrue(any("IFC2X3 has no place for a material's class" in n for n in cs.notes), cs.notes)
+        self.assertEqual(list(model.by_type("IfcClassificationReference")), [])
+
+    def test_refused(self):
+        model = base_model()
+        cs = core.ChangeSet(model)
+        cs.apply(self.BASE)
+        for bad, words in ((self.cls("System M", "M.21", "Concrete", None), "give ids (elements, types or the spatial structure), materials"),
+                           (self.cls("System M", "M.21", "Clay", ["Clay"]), "the model has no material named 'Clay'; its materials are Concrete"),
+                           (self.cls("System M", "M.21", "Concrete", []), "materials must be a list"),
+                           (self.cls("System M", "M.21", "Concrete", "Concrete"), "materials must be a list"),
+                           (self.rm("System M", ["Concrete"]), "none of the elements or materials has a class of System M"),
+                           (self.rm("System M", None), "give ids (elements, types or the spatial structure), materials")):
+            with self.subTest(words):
+                with self.assertRaises(core.ModelOpsError) as caught:
+                    cs.apply([bad])
+                self.assertIn(words, str(caught.exception))
+
 def _is_guard(e):
     return core._ifc_is_guard(e)
 

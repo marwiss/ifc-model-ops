@@ -61,10 +61,16 @@ for every program that models through them: buttons and the mouse, code and AI, 
   (installed as `ifc_model_ops.json` beside the module), which `ifc_model_ops.catalogue()` reads. It has no dependencies: install
   IfcOpenShell yourself (the core is tested with 0.9.0.post1 and 0.9.1). Lock a tag, for example with uv:
 
-      uv add "ifc-model-ops @ git+https://github.com/marwiss/ifc-model-ops@v1.7.1"
+      uv add "ifc-model-ops @ git+https://github.com/marwiss/ifc-model-ops@v1.8.0"
 
-  or with pip: `pip install "ifc-model-ops @ git+https://github.com/marwiss/ifc-model-ops@v1.7.1"`. The licence's attribution
+  or with pip: `pip install "ifc-model-ops @ git+https://github.com/marwiss/ifc-model-ops@v1.8.0"`. The licence's attribution
   (below) applies to every program that installs it.
+- **A material's class** (1.8.0, catalogue 1.4.0): `set_classification` and `remove_classification` take `materials`, the names
+  of the model's materials, beside `ids` or instead of them. IfcRelAssociatesClassification relates no resource, and
+  IfcMaterialClassificationRelationship is deprecated since IFC4, so the class goes on every material of each name through an
+  IfcExternalReferenceRelationship from the same IfcClassificationReference; taking it off removes a relationship left without
+  materials and a class nothing else has. IFC2X3 has no place for a material's class, which a note says. The facts name a
+  material's class among the classification's objects as `IfcMaterial <name>`.
 - **Next:** the AI tools, constants and the operation reference generated from the catalogue.
 
 Check the catalogue and the core from the repository's root (Python 3.11 or later; the tests that apply operations need

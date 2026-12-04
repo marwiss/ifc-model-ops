@@ -1,9 +1,9 @@
 {
  "form": "dataspatium-tools/1",
- "catalogue": "1.3.0",
+ "catalogue": "1.4.0",
  "name": "provhuset",
  "title": "Provhuset, the reference house",
- "description": "A two-storey house of 10 by 8 metres on a made-up lot near Lund: a grid, a wall type with three layers for the outer walls and one for the inner, a slab type, the walls of both storeys with an inner wall each, two floor slabs, a gable roof, a door and windows in the outer walls and a door in each inner wall, two rooms on each storey, the walls classified in an example system, two properties on the outer walls, the site with its map conversion to SWEREF 99 TM with RH 2000 heights (EPSG:5845), the concrete's density and its building product in an example climate database, and the inner walls classed as bearing in a second example system, under its class of bearing walls, a class the upper inner wall then loses. It grows with the phases of the modelling.",
+ "description": "A two-storey house of 10 by 8 metres on a made-up lot near Lund: a grid, a wall type with three layers for the outer walls and one for the inner, a slab type, the walls of both storeys with an inner wall each, two floor slabs, a gable roof, a door and windows in the outer walls and a door in each inner wall, two rooms on each storey, the walls classified in an example system, two properties on the outer walls, the site with its map conversion to SWEREF 99 TM with RH 2000 heights (EPSG:5845), the concrete's density and its building product in an example climate database, and the inner walls classed as bearing in a second example system, under its class of bearing walls, a class the upper inner wall then loses, and the concrete and the render classed as mineral materials in the first system, a class the render then loses. It grows with the phases of the modelling.",
  "base": {
   "schema": "IFC4X3_ADD2"
  },
@@ -685,6 +685,30 @@
     "code": "B2",
     "name": null
    }
+  ],
+  [
+   "set_classification",
+   {
+    "materials": [
+     "Concrete",
+     "Render"
+    ],
+    "system": "Example system",
+    "code": "M1",
+    "name": "Mineral materials",
+    "uri": null
+   }
+  ],
+  [
+   "remove_classification",
+   {
+    "materials": [
+     "Render"
+    ],
+    "system": "Example system",
+    "code": "M1",
+    "name": null
+   }
   ]
  ],
  "steps": [
@@ -1296,10 +1320,30 @@
    "system": "Second example system",
    "code": "B2",
    "name": null
+  },
+  {
+   "tool": "set_classification",
+   "materials": [
+    "Concrete",
+    "Render"
+   ],
+   "system": "Example system",
+   "code": "M1",
+   "name": "Mineral materials",
+   "uri": null
+  },
+  {
+   "tool": "remove_classification",
+   "materials": [
+    "Render"
+   ],
+   "system": "Example system",
+   "code": "M1",
+   "name": null
   }
  ],
  "made_with": {
-  "core": "1.7.1",
+  "core": "1.8.0",
   "ifcopenshell": "0.9.0.post1",
   "python": "3.13"
  },
@@ -1309,10 +1353,10 @@
    "IfcBuilding": 1,
    "IfcBuildingStorey": 2,
    "IfcClassification": 2,
-   "IfcClassificationReference": 4,
+   "IfcClassificationReference": 5,
    "IfcDoor": 3,
    "IfcElementQuantity": 30,
-   "IfcExternalReferenceRelationship": 1,
+   "IfcExternalReferenceRelationship": 2,
    "IfcGrid": 1,
    "IfcLibraryReference": 1,
    "IfcMapConversion": 1,
@@ -2306,6 +2350,9 @@
    "Example system 22.10": [
     "IfcWall Plan 1 inner",
     "IfcWall Plan 2 inner"
+   ],
+   "Example system M1": [
+    "IfcMaterial Concrete"
    ],
    "Second example system": [
     "IfcProject Project"
