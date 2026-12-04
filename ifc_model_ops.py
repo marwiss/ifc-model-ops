@@ -34,7 +34,7 @@ import sys
 import threading
 
 FORM = "dataspatium-tools/1"
-__version__ = "1.5.0"
+__version__ = "1.6.0"
 
 
 class ModelOpsError(Exception):
@@ -1954,6 +1954,57 @@ class _ChangeSet:
             rel.RelatedObjects = list(rel.RelatedObjects) + [e for e in elements if e not in rel.RelatedObjects]
         for e in elements:
             self.touch(e)
+
+    def op_remove_classification(self, op):
+        """Take a class of a classification system off elements or types: the class with the code (its Identification; ItemReference
+        in IFC2X3), else the class of the name, else every class of the system. Only what the element itself is associated with
+        goes; a class its type gives stays with the type, which a note names. An IfcRelAssociatesClassification left without
+        objects is removed, and so is a reference nothing else uses; the system (IfcClassification) stays, as the project's."""
+        system = str(op.get("system") or "").strip()
+        if not system:
+            raise DataspatiumError("system is required")
+        code = str(op.get("code") or "").strip() or None
+        name = str(op.get("name") or "").strip() or None
+        code_attribute = "ItemReference" if self.m.schema == "IFC2X3" else "Identification"
+
+        def matches(ref):
+            if not ref.is_a("IfcClassificationReference"):
+                return False
+            source = ref.ReferencedSource
+            for _ in range(16):
+                if source is None or not source.is_a("IfcClassificationReference"):
+                    break
+                source = source.ReferencedSource
+            if source is None or str(source.Name or "") != system:
+                return False
+            if code is not None:
+                return str(getattr(ref, code_attribute, None) or "") == code
+            return name is None or str(ref.Name or "") == name
+
+        def associated(e):
+            return [r for r in (getattr(e, "HasAssociations", None) or ()) if r.is_a("IfcRelAssociatesClassification") and matches(r.RelatingClassification)]
+        removed = typed = 0
+        for e in self.elements(op):
+            rels = associated(e)
+            if not rels:
+                import ifcopenshell.util.element as el
+                t = el.get_type(e) if not e.is_a("IfcTypeObject") else None
+                if t is not None and associated(t):
+                    typed += 1
+                    self.note_once("%s has the class of %s through its type %r; take it off the type" % (self.element_label(e), system, _ifc_text(t.Name) or ""))
+                continue
+            for rel in rels:
+                ref = rel.RelatingClassification
+                rel.RelatedObjects = [x for x in rel.RelatedObjects if x != e]
+                if not rel.RelatedObjects:
+                    self.m.remove(rel)
+                    if not self.m.get_total_inverses(ref):
+                        self.m.remove(ref)
+                removed += 1
+            self.touch(e)
+        if not removed and not typed:
+            what = "the class %s" % code if code else "the class %r" % name if name else "a class"
+            raise DataspatiumError("none of the elements has %s of %s" % (what, system))
 
     def op_assign(self, op):
         """A storey, a material or both for elements. A stair's material also goes to its flights and landings (decision F84 a), the

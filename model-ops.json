@@ -1,5 +1,5 @@
 {
-  "catalogue": "1.1.0",
+  "catalogue": "1.2.0",
   "form": "dataspatium-tools/1",
   "ifcopenshell": {
     "tested": ["0.9.0.post1", "0.9.1"]
@@ -37,7 +37,7 @@
       "value": 200,
       "unit": "characters",
       "applies": "validator",
-      "where": "the texts the validator cuts to this length: names, descriptions, long names, materials, object_type, pset and property names, the classification's fields, set_material's material and resource, storey, crs and site_name"
+      "where": "the texts the validator cuts to this length: names, descriptions, long names, materials, object_type, pset and property names, the classification's fields (set_classification and remove_classification), set_material's material and resource, storey, crs and site_name"
     },
     "property_value_length": {
       "value": 1000,
@@ -2276,6 +2276,84 @@
             "edition": "2024",
             "source": "Example publisher",
             "dictionary_uri": "https://example.org/classes"
+          }
+        }
+      ]
+    },
+    {
+      "name": "remove_classification",
+      "since": "1.6.0",
+      "effect": "change",
+      "ref": "none",
+      "server": true,
+      "summary": "Take a class of a named classification system off elements or types.",
+      "description": "Take a class of a classification system off elements or types (ids or refs): the class with the code when code is given, else the class named name, else every class of the system. system is the system's name as the element's classes give it; never assume a system. Only a class the element itself has goes: a class its type gives stays with the type, so give the type's id to take it off there. A class nothing else has any more is removed from the model; the system stays.",
+      "operation": {
+        "type": "object",
+        "properties": {
+          "tool": {"const": "remove_classification"},
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": ["integer", "string"],
+              "minimum": 1,
+              "pattern": "^([0-9A-Za-z_$]{22}|new-[1-9][0-9]*)$"
+            },
+            "minItems": 1,
+            "maxItems": 500
+          },
+          "system": {
+            "type": "string",
+            "maxLength": 200,
+            "pattern": "\\S"
+          },
+          "code": {
+            "type": ["string", "null"],
+            "maxLength": 200
+          },
+          "name": {
+            "type": ["string", "null"],
+            "maxLength": 200
+          }
+        },
+        "required": ["tool", "ids", "system", "code", "name"],
+        "additionalProperties": false
+      },
+      "tool": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": ["integer", "string"]
+            }
+          },
+          "system": {
+            "type": "string"
+          },
+          "code": {
+            "type": ["string", "null"]
+          },
+          "name": {
+            "type": ["string", "null"]
+          }
+        }
+      },
+      "limits": ["max_ids", "text_length"],
+      "examples": [
+        {
+          "tool": {
+            "ids": ["new-5"],
+            "system": "Example system",
+            "code": "21.10",
+            "name": null
+          },
+          "operation": {
+            "tool": "remove_classification",
+            "ids": ["new-5"],
+            "system": "Example system",
+            "code": "21.10",
+            "name": null
           }
         }
       ]

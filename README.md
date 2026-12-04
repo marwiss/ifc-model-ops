@@ -17,9 +17,9 @@ for every program that models through them: buttons and the mouse, code and AI, 
 
 ## Status
 
-- **The catalogue** is `model-ops.json`, version 1.1.0, with the 16 operations of `dataspatium-tools/1` as
+- **The catalogue** is `model-ops.json`, version 1.2.0, with the 16 operations of `dataspatium-tools/1` as
   [Dataspatium](https://github.com/marwiss/Dataspatium), the browser client, and [Dataregium](https://github.com/marwiss/Dataregium),
-  the OpenCDE server, applied them when it began, and `set_material` since 1.1.0. Each operation has the schema of the operation in a change set, the schema of the AI tool's
+  the OpenCDE server, applied them when it began, `set_material` since 1.1.0 and `remove_classification` since 1.2.0. Each operation has the schema of the operation in a change set, the schema of the AI tool's
   arguments beside it, the limits and value lists it is checked against, and examples made by running the client's own code.
 - **The core** is `ifc_model_ops.py`: the change set (`ChangeSet`), the topology of the walls (`topology`) and the guard of the
   STEP ids, moved here from Dataspatium's `python/dataspatium.py`. It checks the catalogue's limits itself, so a client that skips
@@ -27,7 +27,7 @@ for every program that models through them: buttons and the mouse, code and AI, 
   taken earlier (IfcOpenShell 0.9.0.post1).
 - **The conformance cases** are in `conformance/`: a base model, steps and the facts expected, which every copy of the core must
   give on any version of IfcOpenShell. The first is Provhuset, the reference house: two storeys, typed walls, slabs, a gable roof,
-  doors, windows, rooms, classification and a map conversion. The core makes the base (`new_model`) and the facts (`facts`).
+  doors, windows, rooms, classification in two systems and a map conversion. The core makes the base (`new_model`) and the facts (`facts`).
 - **Derived GlobalIds:** a change set with an id (`ChangeSet(model, changeset_id=…)`) gives each new GlobalId from the id, the
   step and the GlobalId's number in the step, so that the preview, a replay and the server give an element the same GlobalId; one
   the model holds already is refused. The formula is in `conformance/README.md` and is proposed to Dataregium as its ADR 0036.
@@ -46,6 +46,10 @@ for every program that models through them: buttons and the mouse, code and AI, 
   IfcExternalReferenceRelationship, which replaces the material's earlier reference of the same library. IFC 4.3 discourages
   IfcLibraryInformation for an address that names the version, so it is written there only when the address does not; IFC4 always
   writes it. The facts of the conformance cases name the materials with their category, properties and references.
+- **Taking a class off** (1.6.0, catalogue 1.2.0): `remove_classification` takes a class of a named system off elements or
+  types: the class with the code, else the class of the name, else every class of the system. Only what the element itself is
+  associated with goes; a class its type gives stays with the type, which a note names. A relationship left without objects is
+  removed, and so is a class nothing else has; the system stays, as the project's.
 - **Next:** the AI tools, constants and the operation reference generated from the catalogue.
 
 Check the catalogue and the core from the repository's root (Python 3.11 or later; the tests that apply operations need

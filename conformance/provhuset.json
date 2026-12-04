@@ -1,9 +1,9 @@
 {
  "form": "dataspatium-tools/1",
- "catalogue": "1.1.0",
+ "catalogue": "1.2.0",
  "name": "provhuset",
  "title": "Provhuset, the reference house",
- "description": "A two-storey house of 10 by 8 metres on a made-up lot near Lund: a grid, a wall type with three layers for the outer walls and one for the inner, a slab type, the walls of both storeys with an inner wall each, two floor slabs, a gable roof, a door and windows in the outer walls and a door in each inner wall, two rooms on each storey, the walls classified in an example system, two properties on the outer walls, the site with its map conversion to SWEREF 99 TM with RH 2000 heights (EPSG:5845), and the concrete's density and its building product in an example climate database. It grows with the phases of the modelling.",
+ "description": "A two-storey house of 10 by 8 metres on a made-up lot near Lund: a grid, a wall type with three layers for the outer walls and one for the inner, a slab type, the walls of both storeys with an inner wall each, two floor slabs, a gable roof, a door and windows in the outer walls and a door in each inner wall, two rooms on each storey, the walls classified in an example system, two properties on the outer walls, the site with its map conversion to SWEREF 99 TM with RH 2000 heights (EPSG:5845), the concrete's density and its building product in an example climate database, and the inner walls classed as bearing in a second example system, a class the upper inner wall then loses. It grows with the phases of the modelling.",
  "base": {
   "schema": "IFC4X3_ADD2"
  },
@@ -651,6 +651,33 @@
      "uri": null
     }
    }
+  ],
+  [
+   "set_classification",
+   {
+    "ids": [
+     "new-8",
+     "new-13"
+    ],
+    "system": "Second example system",
+    "code": "B2",
+    "name": "Bearing inner walls",
+    "uri": null,
+    "edition": "1.0",
+    "source": "Example publisher",
+    "dictionary_uri": "https://example.org/second"
+   }
+  ],
+  [
+   "remove_classification",
+   {
+    "ids": [
+     "new-13"
+    ],
+    "system": "Second example system",
+    "code": "B2",
+    "name": null
+   }
   ]
  ],
  "steps": [
@@ -1232,10 +1259,33 @@
     "name": "Concrete, building, C30/37",
     "uri": null
    }
+  },
+  {
+   "tool": "set_classification",
+   "ids": [
+    "new-8",
+    "new-13"
+   ],
+   "system": "Second example system",
+   "code": "B2",
+   "name": "Bearing inner walls",
+   "uri": null,
+   "edition": "1.0",
+   "source": "Example publisher",
+   "dictionary_uri": "https://example.org/second"
+  },
+  {
+   "tool": "remove_classification",
+   "ids": [
+    "new-13"
+   ],
+   "system": "Second example system",
+   "code": "B2",
+   "name": null
   }
  ],
  "made_with": {
-  "core": "1.5.0",
+  "core": "1.6.0",
   "ifcopenshell": "0.9.0.post1",
   "python": "3.13"
  },
@@ -1244,8 +1294,8 @@
   "counts": {
    "IfcBuilding": 1,
    "IfcBuildingStorey": 2,
-   "IfcClassification": 1,
-   "IfcClassificationReference": 2,
+   "IfcClassification": 2,
+   "IfcClassificationReference": 3,
    "IfcDoor": 3,
    "IfcElementQuantity": 30,
    "IfcExternalReferenceRelationship": 1,
@@ -1260,7 +1310,7 @@
    "IfcProjectedCRS": 1,
    "IfcPropertySet": 31,
    "IfcRelAggregates": 6,
-   "IfcRelAssociatesClassification": 3,
+   "IfcRelAssociatesClassification": 5,
    "IfcRelAssociatesMaterial": 15,
    "IfcRelConnectsPathElements": 12,
    "IfcRelContainedInSpatialStructure": 2,
@@ -2242,6 +2292,12 @@
    "Example system 22.10": [
     "IfcWall Plan 1 inner",
     "IfcWall Plan 2 inner"
+   ],
+   "Second example system": [
+    "IfcProject Project"
+   ],
+   "Second example system B2": [
+    "IfcWall Plan 1 inner"
    ]
   },
   "site": [
@@ -3247,6 +3303,18 @@
     16,
     "IfcRelDefinesByProperties",
     "3jjs8pP1w5mRcwXCSeqIoD"
+   ],
+   [
+    36,
+    1,
+    "IfcRelAssociatesClassification",
+    "0aJ_PhCzM54vccECmguJoC"
+   ],
+   [
+    36,
+    2,
+    "IfcRelAssociatesClassification",
+    "3kmjLE2bMDUQAM306BVxSc"
    ],
    [
     0,

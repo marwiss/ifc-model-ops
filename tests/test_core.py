@@ -471,6 +471,74 @@ class MaterialTest(unittest.TestCase):
                 self.assertIn("(set_material)", str(caught.exception))
 
 
+@unittest.skipUnless(HAS_IFCOPENSHELL, "needs IfcOpenShell")
+class RemoveClassificationTest(unittest.TestCase):
+    """remove_classification (1.6.0): a class off elements or types, by code, by name or every class of a system."""
+    BASE = [{"tool": "create_storeys_and_grid", "storeys": [{"name": "Plan 1", "elevation": 0}], "grid": None},
+            {"tool": "define_type", "kind": "wall", "name": "YV1", "layers": [{"material": "Concrete", "thickness": 0.2, "category": None, "role": None}]},
+            {"tool": "create_wall", "storey": "Plan 1", "start": [0, 0], "end": [4, 0], "thickness": None, "height": 3, "type": "new-1"},
+            {"tool": "create_wall", "storey": "Plan 1", "start": [4, 0], "end": [4, 4], "thickness": 0.2, "height": 3}]
+
+    @staticmethod
+    def cls(ids, system, code, name):
+        return {"tool": "set_classification", "ids": ids, "system": system, "code": code, "name": name, "uri": None}
+
+    @staticmethod
+    def rm(ids, system, code=None, name=None):
+        return {"tool": "remove_classification", "ids": ids, "system": system, "code": code, "name": name}
+
+    def classes(self, model, cs, ref):
+        e = cs.refs[ref]
+        out = []
+        for rel in getattr(e, "HasAssociations", None) or ():
+            if rel.is_a("IfcRelAssociatesClassification"):
+                r = rel.RelatingClassification
+                out.append((r.ReferencedSource.Name, r.Identification, r.Name))
+        return sorted(out, key=lambda c: tuple(x or "" for x in c))
+
+    def test_by_code_name_and_system(self):
+        model = base_model()
+        cs = core.ChangeSet(model)
+        cs.apply(self.BASE + [self.cls(["new-2", "new-3"], "System A", "21", "Outer walls"), self.cls(["new-2"], "System B", "31", "Walls"),
+                              self.cls(["new-2"], "System B", None, "Bearing")])
+        cs.apply([self.rm(["new-2"], "System A", code="21")])
+        self.assertEqual(self.classes(model, cs, "new-2"), [("System B", None, "Bearing"), ("System B", "31", "Walls")])
+        self.assertEqual(self.classes(model, cs, "new-3"), [("System A", "21", "Outer walls")], "the other wall keeps it")
+        cs.apply([self.rm(["new-3"], "System A", code="21")])
+        self.assertEqual([r.Identification for r in model.by_type("IfcClassificationReference") if r.ReferencedSource.Name == "System A"], [],
+                         "a class nothing has any more goes")
+        self.assertIn("System A", [c.Name for c in model.by_type("IfcClassification")], "the system stays")
+        cs.apply([self.rm(["new-2"], "System B", name="Bearing")])
+        self.assertEqual(self.classes(model, cs, "new-2"), [("System B", "31", "Walls")])
+        cs.apply([self.rm(["new-2"], "System B")])
+        self.assertEqual(self.classes(model, cs, "new-2"), [], "every class of the system")
+        self.assertEqual([r for r in cs.step_log if r["tool"]][-1]["changed"], [cs.refs["new-2"].id()])
+        self.assertEqual(cs.findings()[1], 0, cs.findings()[0][:5])
+
+    def test_type_keeps_its_class(self):
+        """A class the type gives is the type's: taking it off the occurrence names the type in a note, and off the type it goes."""
+        model = base_model()
+        cs = core.ChangeSet(model)
+        cs.apply(self.BASE + [self.cls(["new-1"], "System A", "21", "Outer walls")])
+        cs.apply([self.rm(["new-2"], "System A", code="21")])
+        self.assertTrue(any("through its type 'YV1'" in n for n in cs.notes), cs.notes)
+        self.assertEqual(self.classes(model, cs, "new-1"), [("System A", "21", "Outer walls")])
+        cs.apply([self.rm(["new-1"], "System A", code="21")])
+        self.assertEqual(self.classes(model, cs, "new-1"), [])
+
+    def test_refused(self):
+        model = base_model()
+        cs = core.ChangeSet(model)
+        cs.apply(self.BASE + [self.cls(["new-2"], "System A", "21", "Outer walls")])
+        for bad, words in ((self.rm(["new-2"], "System B"), "none of the elements has a class of System B"),
+                           (self.rm(["new-2"], "System A", code="22"), "none of the elements has the class 22 of System A"),
+                           (self.rm(["new-2"], " "), "system is required")):
+            with self.subTest(words):
+                with self.assertRaises(core.ModelOpsError) as caught:
+                    cs.apply([bad])
+                self.assertIn(words, str(caught.exception))
+
+
 def _is_guard(e):
     return core._ifc_is_guard(e)
 
