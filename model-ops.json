@@ -1,0 +1,2925 @@
+{
+  "catalogue": "1.0.0",
+  "form": "dataspatium-tools/1",
+  "ifcopenshell": {
+    "tested": ["0.9.0.post1", "0.9.1"]
+  },
+  "conventions": {
+    "length": "m",
+    "angle": "deg",
+    "coordinates": "x and y are metres in the plane of the element's storey, and z is metres up from that storey.",
+    "ids": "An element or a type is named by its GlobalId, by its STEP id, or by a ref new-n that an earlier operation of the same change set created.",
+    "guid_pattern": "^[0-9A-Za-z_$]{22}$",
+    "ref_pattern": "^new-[1-9][0-9]*$",
+    "additive": "Operations and fields are only ever added, never changed or removed; a reader ignores no field it knows and refuses an operation with a field it does not know.",
+    "examples": "The examples of all operations, taken in the catalogue's order, are one change set: a ref new-n in an example names what an earlier example created."
+  },
+  "limits": {
+    "max_steps": {
+      "value": 200,
+      "unit": "count",
+      "applies": "validator",
+      "where": "a change set as the app and the MCP tools build it: its operations"
+    },
+    "max_proposal_steps": {
+      "value": 10000,
+      "unit": "count",
+      "applies": "validator",
+      "where": "a change proposal sent to a server over REST: its operations"
+    },
+    "max_ids": {
+      "value": 500,
+      "unit": "count",
+      "applies": "validator",
+      "where": "ids of set_properties, set_classification, assign, transform_elements and delete_elements"
+    },
+    "text_length": {
+      "value": 200,
+      "unit": "characters",
+      "applies": "validator",
+      "where": "the texts the validator cuts to this length: names, descriptions, long names, materials, object_type, pset and property names, the classification's fields, storey, crs and site_name"
+    },
+    "property_value_length": {
+      "value": 1000,
+      "unit": "characters",
+      "applies": "validator",
+      "where": "set_properties: a text value"
+    },
+    "room_number_length": {
+      "value": 60,
+      "unit": "characters",
+      "applies": "validator",
+      "where": "create_spaces: rooms[].number"
+    },
+    "vertical_datum_length": {
+      "value": 60,
+      "unit": "characters",
+      "applies": "validator",
+      "where": "set_site: vertical_datum"
+    },
+    "part_name_length": {
+      "value": 60,
+      "unit": "characters",
+      "applies": "core",
+      "where": "create_element: part_names.panel, part_names.mullion and part_names.transom"
+    },
+    "party_text_length": {
+      "value": 255,
+      "unit": "characters",
+      "applies": "both",
+      "where": "set_responsible_party: organization, user_role, designation, contact_role and contact_person"
+    },
+    "max_rooms": {"value": 200, "unit": "count", "applies": "validator", "where": "create_spaces: rooms"},
+    "min_outline_corners": {
+      "value": 3,
+      "unit": "count",
+      "applies": "both",
+      "where": "outline of create_slab, create_roof and edit_element, and shape.outline of create_element: different corners, a repeated first corner at the end left out"
+    },
+    "max_outline": {
+      "value": 500,
+      "unit": "count",
+      "applies": "validator",
+      "where": "create_element: the corners of shape.outline"
+    },
+    "min_wall_length": {
+      "value": 0.01,
+      "unit": "m",
+      "applies": "validator",
+      "where": "create_wall and edit_element: from start to end"
+    },
+    "type_tolerance": {
+      "value": 0.0005,
+      "unit": "m",
+      "applies": "both",
+      "where": "a thickness, width, height or shape.depth given with a type equals the type's within this (create_wall, create_slab, create_roof, create_opening, create_element, edit_element)"
+    },
+    "max_layers": {"value": 20, "unit": "count", "applies": "both", "where": "define_type: layers"},
+    "max_layers_thickness": {
+      "value": 5,
+      "unit": "m",
+      "applies": "validator",
+      "where": "define_type: the layers' thicknesses together"
+    },
+    "fill_min_size": {
+      "value": 0.3,
+      "unit": "m",
+      "applies": "both",
+      "where": "define_type for a door or a window: width and height"
+    },
+    "fill_max_size": {
+      "value": 20,
+      "unit": "m",
+      "applies": "both",
+      "where": "define_type for a door or a window: width and height"
+    },
+    "lining_min_depth": {
+      "value": 0.05,
+      "unit": "m",
+      "applies": "both",
+      "where": "define_type for a door or a window: lining_depth"
+    },
+    "lining_max_depth": {
+      "value": 2,
+      "unit": "m",
+      "applies": "both",
+      "where": "define_type for a door or a window: lining_depth"
+    },
+    "member_min_width": {
+      "value": 0.02,
+      "unit": "m",
+      "applies": "both",
+      "where": "define_type for a curtain wall: member_width"
+    },
+    "member_max_width": {
+      "value": 0.5,
+      "unit": "m",
+      "applies": "both",
+      "where": "define_type for a curtain wall: member_width"
+    },
+    "member_min_depth": {
+      "value": 0.02,
+      "unit": "m",
+      "applies": "both",
+      "where": "define_type for a curtain wall: member_depth"
+    },
+    "member_max_depth": {
+      "value": 1,
+      "unit": "m",
+      "applies": "both",
+      "where": "define_type for a curtain wall: member_depth"
+    },
+    "panel_min_thickness": {
+      "value": 0.004,
+      "unit": "m",
+      "applies": "both",
+      "where": "define_type for a curtain wall: panel_thickness, which is also less than member_depth"
+    },
+    "grid_max_bays": {
+      "value": 100,
+      "unit": "count",
+      "applies": "both",
+      "where": "create_storeys_and_grid: grid.x_count and grid.y_count"
+    },
+    "roof_max_pitch": {
+      "value": 75,
+      "unit": "deg",
+      "applies": "both",
+      "where": "create_roof and edit_element: pitch, which is more than 0 (a flat roof's is 0)"
+    },
+    "roof_min_span": {
+      "value": 0.1,
+      "unit": "m",
+      "applies": "both",
+      "where": "create_roof: the bounding box of the outline, or of the storey's walls, along x and along y"
+    },
+    "max_depth": {"value": 200, "unit": "m", "applies": "validator", "where": "create_element: shape.depth"},
+    "min_risers": {
+      "value": 2,
+      "unit": "count",
+      "applies": "both",
+      "where": "create_element for an IfcStair: stair.risers"
+    },
+    "max_risers": {
+      "value": 60,
+      "unit": "count",
+      "applies": "both",
+      "where": "create_element for an IfcStair: stair.risers"
+    },
+    "curtain_min_length": {
+      "value": 0.3,
+      "unit": "m",
+      "applies": "both",
+      "where": "create_element for an IfcCurtainWall: from curtain.start to curtain.end"
+    },
+    "curtain_max_height": {
+      "value": 200,
+      "unit": "m",
+      "applies": "validator",
+      "where": "create_element for an IfcCurtainWall: curtain.height"
+    },
+    "curtain_max_bays": {
+      "value": 100,
+      "unit": "count",
+      "applies": "both",
+      "where": "create_element for an IfcCurtainWall: curtain.bays, or the bays that curtain.bay_width gives"
+    },
+    "curtain_max_rows": {
+      "value": 40,
+      "unit": "count",
+      "applies": "both",
+      "where": "create_element for an IfcCurtainWall: curtain.rows, or the rows that curtain.row_height gives"
+    },
+    "curtain_max_panels": {
+      "value": 200,
+      "unit": "count",
+      "applies": "both",
+      "where": "create_element for an IfcCurtainWall: its bays times its rows"
+    },
+    "curtain_min_panel": {
+      "value": 0.05,
+      "unit": "m",
+      "applies": "both",
+      "where": "create_element for an IfcCurtainWall: each panel's width and height between the members"
+    },
+    "max_latitude": {"value": 90, "unit": "deg", "applies": "both", "where": "set_site: latitude, from -90 to 90"},
+    "max_longitude": {"value": 180, "unit": "deg", "applies": "both", "where": "set_site: longitude, from -180 to 180"}
+  },
+  "enums": {
+    "roof_shapes": {
+      "values": ["gable", "hip", "shed", "flat"],
+      "where": "create_roof: shape"
+    },
+    "type_kinds": {
+      "values": [
+        "wall",
+        "slab",
+        "roof",
+        "covering",
+        "column",
+        "beam",
+        "footing",
+        "railing",
+        "door",
+        "window",
+        "curtain_wall"
+      ],
+      "where": "define_type: kind; wall, slab, roof and covering have layers, the others a material at most"
+    },
+    "material_categories": {
+      "values": [
+        "concrete",
+        "steel",
+        "aluminium",
+        "block",
+        "brick",
+        "stone",
+        "wood",
+        "glass",
+        "gypsum",
+        "plastic",
+        "earth"
+      ],
+      "where": "IfcMaterial.Category: define_type's layers[].category and material_category, and assign's category"
+    },
+    "layer_roles": {
+      "values": ["load_bearing", "insulation", "inner_finish", "outer_finish"],
+      "where": "IfcMaterialLayer.Category: define_type's layers[].role"
+    },
+    "statuses": {
+      "values": ["NEW", "EXISTING", "DEMOLISH", "TEMPORARY"],
+      "where": "Status in the element's common property set: status of create_wall, create_slab and create_roof"
+    },
+    "door_operations": {
+      "values": [
+        "SINGLE_SWING_LEFT",
+        "SINGLE_SWING_RIGHT",
+        "DOUBLE_SWING_LEFT",
+        "DOUBLE_SWING_RIGHT",
+        "DOUBLE_DOOR_SINGLE_SWING",
+        "DOUBLE_DOOR_DOUBLE_SWING",
+        "SLIDING_TO_LEFT",
+        "SLIDING_TO_RIGHT",
+        "DOUBLE_DOOR_SLIDING"
+      ],
+      "where": "define_type for a door: operation, its OperationType; the first is the default"
+    },
+    "window_partitions": {
+      "values": [
+        "SINGLE_PANEL",
+        "DOUBLE_PANEL_VERTICAL",
+        "DOUBLE_PANEL_HORIZONTAL",
+        "TRIPLE_PANEL_VERTICAL",
+        "TRIPLE_PANEL_HORIZONTAL",
+        "TRIPLE_PANEL_BOTTOM",
+        "TRIPLE_PANEL_TOP",
+        "TRIPLE_PANEL_LEFT",
+        "TRIPLE_PANEL_RIGHT"
+      ],
+      "where": "define_type for a window: partitioning, its PartitioningType; the first is the default"
+    },
+    "element_classes": {
+      "values": [
+        "IfcColumn",
+        "IfcBeam",
+        "IfcMember",
+        "IfcFooting",
+        "IfcPile",
+        "IfcCovering",
+        "IfcRailing",
+        "IfcChimney",
+        "IfcShadingDevice",
+        "IfcSanitaryTerminal",
+        "IfcFurniture",
+        "IfcFurnishingElement",
+        "IfcStair",
+        "IfcCurtainWall"
+      ],
+      "where": "create_element: ifc_class; IfcFurniture is IfcFurnishingElement in IFC2X3"
+    },
+    "roles": {
+      "values": [
+        "ARCHITECT",
+        "STRUCTURALENGINEER",
+        "MECHANICALENGINEER",
+        "ELECTRICALENGINEER",
+        "CIVILENGINEER",
+        "ENGINEER",
+        "CONSULTANT",
+        "COSTENGINEER",
+        "COMMISSIONINGENGINEER",
+        "PROJECTMANAGER",
+        "CONSTRUCTIONMANAGER",
+        "FIELDCONSTRUCTIONMANAGER",
+        "CONTRACTOR",
+        "SUBCONTRACTOR",
+        "SUPPLIER",
+        "MANUFACTURER",
+        "RESELLER",
+        "CLIENT",
+        "OWNER",
+        "BUILDINGOWNER",
+        "BUILDINGOPERATOR",
+        "FACILITIESMANAGER",
+        "USERDEFINED"
+      ],
+      "where": "set_responsible_party: role, IfcRoleEnum as IFC4 and IFC4X3 spell it"
+    },
+    "value_units": {
+      "values": [
+        "mm",
+        "cm",
+        "dm",
+        "m",
+        "km",
+        "mm2",
+        "cm2",
+        "dm2",
+        "m2",
+        "km2",
+        "mm²",
+        "cm²",
+        "dm²",
+        "m²",
+        "km²",
+        "mm3",
+        "cm3",
+        "dm3",
+        "m3",
+        "mm³",
+        "cm³",
+        "dm³",
+        "m³",
+        "l",
+        "liter",
+        "litre",
+        "g",
+        "kg",
+        "t",
+        "ton",
+        "n",
+        "kn",
+        "pa",
+        "kpa",
+        "mpa",
+        "gpa",
+        "db",
+        "dba",
+        "db(a)",
+        "w",
+        "kw",
+        "mw",
+        "wh",
+        "kwh",
+        "mwh",
+        "w/m2k",
+        "w/m²k",
+        "w/(m2k)",
+        "w/(m²k)",
+        "w/m2,k",
+        "w/m²,k",
+        "w/(m2·k)",
+        "w/(m²·k)",
+        "w/m²·k",
+        "w/mk",
+        "w/(mk)",
+        "w/m·k",
+        "w/(m·k)",
+        "m2k/w",
+        "m²k/w",
+        "°c",
+        "°",
+        "deg",
+        "k",
+        "%",
+        "h",
+        "min",
+        "s",
+        "l/s",
+        "m3/h",
+        "m³/h",
+        "m3/s",
+        "m³/s",
+        "kg/m3",
+        "kg/m³",
+        "kg/m2",
+        "kg/m²",
+        "kg/m",
+        "lux",
+        "lx",
+        "st",
+        "pcs",
+        "kr",
+        "sek",
+        "nok",
+        "dkk",
+        "isk",
+        "eur",
+        "kgco2e",
+        "kgco2-ekv"
+      ],
+      "where": "set_properties: a text value that is a number with one of these units after it (in lower case, without spaces) is refused"
+    },
+    "rh2000_codes": {
+      "values": [5845, 5846, 5847, 5848, 5849, 5850, 5851, 5852, 5853, 5854, 5855, 5856, 5857],
+      "where": "set_site: EPSG codes of SWEREF 99 with RH 2000 heights, which give the height system themselves, so they take no vertical_datum"
+    }
+  },
+  "operations": [
+    {
+      "name": "create_storeys_and_grid",
+      "since": "1.0.0",
+      "effect": "create",
+      "ref": "none",
+      "server": true,
+      "summary": "Add building storeys, a rectangular grid or both.",
+      "description": "Add building storeys (name and elevation in metres above the first) and/or a grid to the change set. Name the storeys with one numbering for the whole project that follows their height from the lowest up (such as Plan 1, Plan 2 …, a basement below them), and say the entrance level in the description, such as \"Plan 2 (Entré)\"; description and long_name (a longer name) are optional, null when not given. The grid has x_count bays of x_spacing metres along X (axes A, B, …) and y_count bays of y_spacing along Y (axes 1, 2, …), with A1 at (0, 0). A storey that already exists is kept, and gets the description and long_name given. Either may be null.",
+      "operation": {
+        "type": "object",
+        "description": "storeys is not empty, or grid is not null.",
+        "properties": {
+          "tool": {"const": "create_storeys_and_grid"},
+          "storeys": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {"type": "string", "maxLength": 200, "pattern": "\\S"},
+                "elevation": {"type": "number"},
+                "description": {"type": "string", "maxLength": 200, "pattern": "\\S"},
+                "long_name": {"type": "string", "maxLength": 200, "pattern": "\\S"}
+              },
+              "required": ["name", "elevation"],
+              "additionalProperties": false
+            }
+          },
+          "grid": {
+            "type": ["object", "null"],
+            "properties": {
+              "x_spacing": {"type": "number", "exclusiveMinimum": 0},
+              "x_count": {"type": "integer", "minimum": 1, "maximum": 100},
+              "y_spacing": {"type": "number", "exclusiveMinimum": 0},
+              "y_count": {"type": "integer", "minimum": 1, "maximum": 100}
+            },
+            "required": ["x_spacing", "x_count", "y_spacing", "y_count"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["tool", "storeys", "grid"],
+        "additionalProperties": false
+      },
+      "tool": {
+        "type": "object",
+        "properties": {
+          "storeys": {
+            "type": ["array", "null"],
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {"type": "string"},
+                "elevation": {"type": "number"},
+                "description": {
+                  "type": ["string", "null"]
+                },
+                "long_name": {
+                  "type": ["string", "null"]
+                }
+              },
+              "required": ["name", "elevation", "description", "long_name"],
+              "additionalProperties": false
+            }
+          },
+          "grid": {
+            "type": ["object", "null"],
+            "properties": {
+              "x_spacing": {"type": "number"},
+              "x_count": {"type": "integer"},
+              "y_spacing": {"type": "number"},
+              "y_count": {"type": "integer"}
+            },
+            "required": ["x_spacing", "x_count", "y_spacing", "y_count"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "limits": ["text_length", "grid_max_bays"],
+      "examples": [
+        {
+          "tool": {
+            "storeys": [
+              {"name": "Plan 1", "elevation": 0, "description": "Plan 1 (Entrance)", "long_name": null},
+              {"name": "Plan 2", "elevation": 3, "description": null, "long_name": "Upper floor"}
+            ],
+            "grid": {"x_spacing": 6, "x_count": 2, "y_spacing": 5, "y_count": 2}
+          },
+          "operation": {
+            "tool": "create_storeys_and_grid",
+            "storeys": [
+              {"name": "Plan 1", "elevation": 0, "description": "Plan 1 (Entrance)"},
+              {"name": "Plan 2", "elevation": 3, "long_name": "Upper floor"}
+            ],
+            "grid": {"x_spacing": 6, "x_count": 2, "y_spacing": 5, "y_count": 2}
+          }
+        }
+      ]
+    },
+    {
+      "name": "define_type",
+      "since": "1.0.0",
+      "effect": "create",
+      "ref": "one",
+      "server": true,
+      "summary": "Define a wall, slab, roof, covering, column, beam, footing, railing, door, window or curtain wall type.",
+      "description": "Define a type before the elements that use it. kind is wall (an IfcWallType), slab (an IfcSlabType), roof (an IfcSlabType ROOF for the roof slabs of create_roof) or covering (an IfcCoveringType), each with its material layers; or column, beam, footing, railing, door, window or curtain_wall (an IfcColumnType, IfcBeamType, IfcFootingType, IfcRailingType, IfcDoorType, IfcWindowType or IfcCurtainWallType; IfcDoorStyle and IfcWindowStyle in IFC2X3) with layers null and, when known, its material as material and material_category. name is the type's name, such as YV1. layers are its material layers, each {material, thickness in metres, category, role}: for a wall from its right side to its left as seen from its start toward its end (so the outside first when the outer walls run counter-clockwise), for a slab, a roof or a covering from the top down (a cladding from its outer face in). category (and material_category) is the material's IFC category (concrete, steel, aluminium, block, brick, stone, wood, glass, gypsum, plastic or earth) and role the layer's (load_bearing, insulation, inner_finish or outer_finish); give them only when known, else null. predefined_type is the type's PredefinedType from its class's list, such as SOLIDWALL or PARTITIONING for a wall, FLOOR or BASESLAB for a slab, FLOORING, CEILING or CLADDING for a covering, PAD_FOOTING or STRIP_FOOTING for a footing and HANDRAIL or GUARDRAIL for a railing (null: FLOOR for a slab, COLUMN, BEAM, DOOR and WINDOW, NOTDEFINED for the others; a roof type is ROOF). A door type has operation, its OperationType: SINGLE_SWING_LEFT (the default), SINGLE_SWING_RIGHT, DOUBLE_SWING_LEFT, DOUBLE_SWING_RIGHT, DOUBLE_DOOR_SINGLE_SWING, DOUBLE_DOOR_DOUBLE_SWING, SLIDING_TO_LEFT, SLIDING_TO_RIGHT or DOUBLE_DOOR_SLIDING, LEFT with the hinges on the left as seen in the direction it opens. A window type has partitioning, its PartitioningType: SINGLE_PANEL (the default), DOUBLE_PANEL_VERTICAL, DOUBLE_PANEL_HORIZONTAL, TRIPLE_PANEL_VERTICAL, TRIPLE_PANEL_HORIZONTAL, TRIPLE_PANEL_BOTTOM, TRIPLE_PANEL_TOP, TRIPLE_PANEL_LEFT or TRIPLE_PANEL_RIGHT. Both have width and height in metres (null: 0.9 × 2.1 for a door, 1.2 × 1.2 for a window) and lining_depth, the depth of the lining across the wall (at least 0.05 m, the default; the wall's thickness fills the reveal), and get their geometry from these. A curtain wall type's material and material_category are its frame's, the mullions' and transoms' (null: Aluminium), panel_material is its panels' glass (null: Glass), member_width and member_depth the members' width in the façade and depth across it (null: 0.05 and 0.15 m) and panel_thickness the panels' (null: 0.03 m, less than the depth); predefined_type stays null, and the app gives its panels an IfcPlateType CURTAIN_PANEL and its mullions and transoms an IfcMemberType MULLION of its name. Answers the ref of the type, which create_wall, create_slab, create_roof, create_element and create_opening take as type; put shared properties on the type with set_properties and its ref.",
+      "operation": {
+        "type": "object",
+        "description": "wall, slab, roof and covering have layers and the rest layers null; a roof type's predefined_type is ROOF or null and a curtain wall type's NOTDEFINED or null. material_category comes with material. A door has operation, width, height and lining_depth, a window partitioning, width, height and lining_depth, and a curtain wall member_width, member_depth and panel_thickness (less than member_depth) and may have panel_material; no other kind has these.",
+        "properties": {
+          "tool": {"const": "define_type"},
+          "kind": {
+            "type": "string",
+            "enum": [
+              "wall",
+              "slab",
+              "roof",
+              "covering",
+              "column",
+              "beam",
+              "footing",
+              "railing",
+              "door",
+              "window",
+              "curtain_wall"
+            ],
+            "x-enum": "type_kinds"
+          },
+          "name": {"type": "string", "maxLength": 200, "pattern": "\\S"},
+          "layers": {
+            "type": ["array", "null"],
+            "items": {
+              "type": "object",
+              "properties": {
+                "material": {"type": "string", "maxLength": 200, "pattern": "\\S"},
+                "thickness": {"type": "number", "exclusiveMinimum": 0},
+                "category": {
+                  "type": ["string", "null"],
+                  "enum": [
+                    "concrete",
+                    "steel",
+                    "aluminium",
+                    "block",
+                    "brick",
+                    "stone",
+                    "wood",
+                    "glass",
+                    "gypsum",
+                    "plastic",
+                    "earth",
+                    null
+                  ],
+                  "x-enum": "material_categories"
+                },
+                "role": {
+                  "type": ["string", "null"],
+                  "enum": ["load_bearing", "insulation", "inner_finish", "outer_finish", null],
+                  "x-enum": "layer_roles"
+                }
+              },
+              "required": ["material", "thickness", "category", "role"],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 20
+          },
+          "predefined_type": {
+            "type": ["string", "null"],
+            "pattern": "^(?!USERDEFINED$)[A-Z][A-Z0-9_]*$"
+          },
+          "material": {"type": "string", "maxLength": 200, "pattern": "\\S"},
+          "material_category": {
+            "type": ["string", "null"],
+            "enum": [
+              "concrete",
+              "steel",
+              "aluminium",
+              "block",
+              "brick",
+              "stone",
+              "wood",
+              "glass",
+              "gypsum",
+              "plastic",
+              "earth",
+              null
+            ],
+            "x-enum": "material_categories"
+          },
+          "operation": {
+            "type": "string",
+            "enum": [
+              "SINGLE_SWING_LEFT",
+              "SINGLE_SWING_RIGHT",
+              "DOUBLE_SWING_LEFT",
+              "DOUBLE_SWING_RIGHT",
+              "DOUBLE_DOOR_SINGLE_SWING",
+              "DOUBLE_DOOR_DOUBLE_SWING",
+              "SLIDING_TO_LEFT",
+              "SLIDING_TO_RIGHT",
+              "DOUBLE_DOOR_SLIDING"
+            ],
+            "x-enum": "door_operations"
+          },
+          "partitioning": {
+            "type": "string",
+            "enum": [
+              "SINGLE_PANEL",
+              "DOUBLE_PANEL_VERTICAL",
+              "DOUBLE_PANEL_HORIZONTAL",
+              "TRIPLE_PANEL_VERTICAL",
+              "TRIPLE_PANEL_HORIZONTAL",
+              "TRIPLE_PANEL_BOTTOM",
+              "TRIPLE_PANEL_TOP",
+              "TRIPLE_PANEL_LEFT",
+              "TRIPLE_PANEL_RIGHT"
+            ],
+            "x-enum": "window_partitions"
+          },
+          "width": {"type": "number", "minimum": 0.3, "maximum": 20},
+          "height": {"type": "number", "minimum": 0.3, "maximum": 20},
+          "lining_depth": {"type": "number", "minimum": 0.05, "maximum": 2},
+          "panel_material": {"type": "string", "maxLength": 200, "pattern": "\\S"},
+          "member_width": {"type": "number", "minimum": 0.02, "maximum": 0.5},
+          "member_depth": {"type": "number", "minimum": 0.02, "maximum": 1},
+          "panel_thickness": {"type": "number", "minimum": 0.004}
+        },
+        "required": ["tool", "kind", "name", "layers", "predefined_type"],
+        "additionalProperties": false
+      },
+      "tool": {
+        "type": "object",
+        "properties": {
+          "kind": {"type": "string"},
+          "name": {"type": "string"},
+          "layers": {
+            "type": ["array", "null"],
+            "items": {
+              "type": "object",
+              "properties": {
+                "material": {"type": "string"},
+                "thickness": {"type": "number"},
+                "category": {
+                  "type": ["string", "null"]
+                },
+                "role": {
+                  "type": ["string", "null"]
+                }
+              },
+              "required": ["material", "thickness", "category", "role"],
+              "additionalProperties": false
+            }
+          },
+          "predefined_type": {
+            "type": ["string", "null"]
+          },
+          "material": {
+            "type": ["string", "null"]
+          },
+          "material_category": {
+            "type": ["string", "null"]
+          },
+          "operation": {
+            "type": ["string", "null"]
+          },
+          "partitioning": {
+            "type": ["string", "null"]
+          },
+          "width": {
+            "type": ["number", "null"]
+          },
+          "height": {
+            "type": ["number", "null"]
+          },
+          "lining_depth": {
+            "type": ["number", "null"]
+          },
+          "panel_material": {
+            "type": ["string", "null"]
+          },
+          "member_width": {
+            "type": ["number", "null"]
+          },
+          "member_depth": {
+            "type": ["number", "null"]
+          },
+          "panel_thickness": {
+            "type": ["number", "null"]
+          }
+        }
+      },
+      "limits": [
+        "text_length",
+        "max_layers",
+        "max_layers_thickness",
+        "fill_min_size",
+        "fill_max_size",
+        "lining_min_depth",
+        "lining_max_depth",
+        "member_min_width",
+        "member_max_width",
+        "member_min_depth",
+        "member_max_depth",
+        "panel_min_thickness"
+      ],
+      "examples": [
+        {
+          "tool": {
+            "kind": "wall",
+            "name": "EW1",
+            "layers": [
+              {"material": "Render", "thickness": 0.02, "category": null, "role": "outer_finish"},
+              {"material": "Mineral wool", "thickness": 0.15, "category": null, "role": "insulation"},
+              {"material": "Concrete", "thickness": 0.2, "category": "concrete", "role": "load_bearing"}
+            ],
+            "predefined_type": "SOLIDWALL",
+            "material": null,
+            "material_category": null,
+            "operation": null,
+            "partitioning": null,
+            "width": null,
+            "height": null,
+            "lining_depth": null,
+            "panel_material": null,
+            "member_width": null,
+            "member_depth": null,
+            "panel_thickness": null
+          },
+          "operation": {
+            "tool": "define_type",
+            "kind": "wall",
+            "name": "EW1",
+            "layers": [
+              {"material": "Render", "thickness": 0.02, "category": null, "role": "outer_finish"},
+              {"material": "Mineral wool", "thickness": 0.15, "category": null, "role": "insulation"},
+              {"material": "Concrete", "thickness": 0.2, "category": "concrete", "role": "load_bearing"}
+            ],
+            "predefined_type": "SOLIDWALL"
+          }
+        },
+        {
+          "tool": {
+            "kind": "door",
+            "name": "D1",
+            "layers": null,
+            "predefined_type": null,
+            "material": "Oak",
+            "material_category": "wood",
+            "operation": "SINGLE_SWING_RIGHT",
+            "partitioning": null,
+            "width": 1,
+            "height": 2.1,
+            "lining_depth": null,
+            "panel_material": null,
+            "member_width": null,
+            "member_depth": null,
+            "panel_thickness": null
+          },
+          "operation": {
+            "tool": "define_type",
+            "kind": "door",
+            "name": "D1",
+            "layers": null,
+            "predefined_type": null,
+            "material": "Oak",
+            "material_category": "wood",
+            "operation": "SINGLE_SWING_RIGHT",
+            "width": 1,
+            "height": 2.1,
+            "lining_depth": 0.05
+          }
+        },
+        {
+          "tool": {
+            "kind": "curtain_wall",
+            "name": "CW1",
+            "layers": null,
+            "predefined_type": null,
+            "material": null,
+            "material_category": null,
+            "operation": null,
+            "partitioning": null,
+            "width": null,
+            "height": null,
+            "lining_depth": null,
+            "panel_material": "Triple glazing",
+            "member_width": 0.06,
+            "member_depth": null,
+            "panel_thickness": null
+          },
+          "operation": {
+            "tool": "define_type",
+            "kind": "curtain_wall",
+            "name": "CW1",
+            "layers": null,
+            "predefined_type": null,
+            "panel_material": "Triple glazing",
+            "member_width": 0.06,
+            "member_depth": 0.15,
+            "panel_thickness": 0.03
+          }
+        }
+      ]
+    },
+    {
+      "name": "create_wall",
+      "since": "1.0.0",
+      "effect": "create",
+      "ref": "one",
+      "server": true,
+      "summary": "Add a straight wall along an axis on a storey.",
+      "description": "Add a wall on a storey (null: the lowest) from start [x, y] to end [x, y] in metres in the storey's plane, with its thickness centred on that line and its height from the storey. Defaults: thickness 0.2, height 3. partition true makes a non-load-bearing interior wall (PredefinedType PARTITIONING) when the wall has no type; otherwise the wall is SOLIDWALL or takes its PredefinedType from the type. With type (the ref of a define_type wall type, or a wall type's GlobalId or id) the wall takes its thickness from the type's layers, so leave thickness null. Walls whose lines meet at a corner, or that end on another wall's line, are joined by the app when the change set is applied: let them meet on their lines, and never lengthen or overlap them to close a corner. load_bearing is true for a wall that bears load and false for one that does not, as the brief or the person says; null when they do not say, never assumed. status is NEW, EXISTING, DEMOLISH or TEMPORARY as the brief says (EXISTING for a wall of an existing building), else null. The app sets IsExternal itself from the storey's topology. Answers the ref of the wall.",
+      "operation": {
+        "type": "object",
+        "description": "start and end are at least min_wall_length apart. thickness is null only with a type of the model; partition and load_bearing true do not go together.",
+        "properties": {
+          "tool": {"const": "create_wall"},
+          "storey": {
+            "type": ["string", "null"],
+            "maxLength": 200
+          },
+          "start": {
+            "type": "array",
+            "items": {"type": "number"},
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "end": {
+            "type": "array",
+            "items": {"type": "number"},
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "thickness": {
+            "type": ["number", "null"],
+            "exclusiveMinimum": 0
+          },
+          "height": {"type": "number", "exclusiveMinimum": 0},
+          "name": {
+            "type": ["string", "null"],
+            "maxLength": 200
+          },
+          "type": {
+            "type": ["integer", "string"],
+            "minimum": 1,
+            "pattern": "^([0-9A-Za-z_$]{22}|new-[1-9][0-9]*)$"
+          },
+          "partition": {"const": true},
+          "load_bearing": {"type": "boolean"},
+          "status": {
+            "type": "string",
+            "enum": ["NEW", "EXISTING", "DEMOLISH", "TEMPORARY"],
+            "x-enum": "statuses"
+          }
+        },
+        "required": ["tool", "storey", "start", "end", "thickness", "height", "name"],
+        "additionalProperties": false
+      },
+      "tool": {
+        "type": "object",
+        "properties": {
+          "storey": {
+            "type": ["string", "null"]
+          },
+          "start": {
+            "type": ["array", "null"],
+            "items": {"type": "number"}
+          },
+          "end": {
+            "type": ["array", "null"],
+            "items": {"type": "number"}
+          },
+          "thickness": {
+            "type": ["number", "null"]
+          },
+          "height": {
+            "type": ["number", "null"]
+          },
+          "name": {
+            "type": ["string", "null"]
+          },
+          "type": {
+            "type": ["integer", "string", "null"]
+          },
+          "partition": {
+            "type": ["boolean", "null"]
+          },
+          "load_bearing": {
+            "type": ["boolean", "null"]
+          },
+          "status": {
+            "type": ["string", "null"]
+          }
+        }
+      },
+      "limits": ["text_length", "min_wall_length", "type_tolerance"],
+      "examples": [
+        {
+          "tool": {
+            "storey": "Plan 1",
+            "start": [0, 0],
+            "end": [12, 0],
+            "thickness": null,
+            "height": 3,
+            "name": "Outer wall 1",
+            "type": "new-1",
+            "partition": null,
+            "load_bearing": true,
+            "status": "NEW"
+          },
+          "operation": {
+            "tool": "create_wall",
+            "storey": "Plan 1",
+            "start": [0, 0],
+            "end": [12, 0],
+            "thickness": 0.37,
+            "height": 3,
+            "name": "Outer wall 1",
+            "type": "new-1",
+            "load_bearing": true,
+            "status": "NEW"
+          }
+        },
+        {
+          "tool": {
+            "storey": "Plan 1",
+            "start": [6, 0],
+            "end": [6, 10],
+            "thickness": 0.1,
+            "height": null,
+            "name": null,
+            "type": null,
+            "partition": true,
+            "load_bearing": false,
+            "status": "EXISTING"
+          },
+          "operation": {
+            "tool": "create_wall",
+            "storey": "Plan 1",
+            "start": [6, 0],
+            "end": [6, 10],
+            "thickness": 0.1,
+            "height": 3,
+            "name": null,
+            "partition": true,
+            "load_bearing": false,
+            "status": "EXISTING"
+          }
+        }
+      ]
+    },
+    {
+      "name": "create_slab",
+      "since": "1.0.0",
+      "effect": "create",
+      "ref": "one",
+      "server": true,
+      "summary": "Add a floor slab with an outline on a storey.",
+      "description": "Add a floor slab on a storey, with its top at the storey's elevation. outline is a list of [x, y] corners in metres, or null to follow the grid's extent. Default thickness 0.25. With type (the ref of a define_type slab type, or a slab type's GlobalId or id) the slab takes its thickness from the type's layers, so leave thickness null. load_bearing is true for a slab that bears load and false for one that does not, as the brief or the person says; null when they do not say, never assumed. status is NEW, EXISTING, DEMOLISH or TEMPORARY as the brief says, else null. Answers the ref of the slab.",
+      "operation": {
+        "type": "object",
+        "description": "thickness is null only with a type of the model.",
+        "properties": {
+          "tool": {"const": "create_slab"},
+          "storey": {
+            "type": ["string", "null"],
+            "maxLength": 200
+          },
+          "outline": {
+            "type": ["array", "null"],
+            "items": {
+              "type": "array",
+              "items": {"type": "number"},
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "minItems": 3
+          },
+          "thickness": {
+            "type": ["number", "null"],
+            "exclusiveMinimum": 0
+          },
+          "name": {
+            "type": ["string", "null"],
+            "maxLength": 200
+          },
+          "type": {
+            "type": ["integer", "string"],
+            "minimum": 1,
+            "pattern": "^([0-9A-Za-z_$]{22}|new-[1-9][0-9]*)$"
+          },
+          "load_bearing": {"type": "boolean"},
+          "status": {
+            "type": "string",
+            "enum": ["NEW", "EXISTING", "DEMOLISH", "TEMPORARY"],
+            "x-enum": "statuses"
+          }
+        },
+        "required": ["tool", "storey", "outline", "thickness", "name"],
+        "additionalProperties": false
+      },
+      "tool": {
+        "type": "object",
+        "properties": {
+          "storey": {
+            "type": ["string", "null"]
+          },
+          "outline": {
+            "type": ["array", "null"],
+            "items": {
+              "type": "array",
+              "items": {"type": "number"}
+            }
+          },
+          "thickness": {
+            "type": ["number", "null"]
+          },
+          "name": {
+            "type": ["string", "null"]
+          },
+          "type": {
+            "type": ["integer", "string", "null"]
+          },
+          "load_bearing": {
+            "type": ["boolean", "null"]
+          },
+          "status": {
+            "type": ["string", "null"]
+          }
+        }
+      },
+      "limits": ["text_length", "min_outline_corners", "type_tolerance"],
+      "examples": [
+        {
+          "tool": {
+            "storey": "Plan 1",
+            "outline": [
+              [0, 0],
+              [12, 0],
+              [12, 10],
+              [0, 10],
+              [0, 0]
+            ],
+            "thickness": 0.25,
+            "name": "Floor 1",
+            "type": null,
+            "load_bearing": true,
+            "status": null
+          },
+          "operation": {
+            "tool": "create_slab",
+            "storey": "Plan 1",
+            "outline": [
+              [0, 0],
+              [12, 0],
+              [12, 10],
+              [0, 10]
+            ],
+            "thickness": 0.25,
+            "name": "Floor 1",
+            "load_bearing": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "create_roof",
+      "since": "1.0.0",
+      "effect": "create",
+      "ref": "one",
+      "server": true,
+      "summary": "Add a gable, hip, shed or flat roof of roof slabs over a rectangle.",
+      "description": "Add a roof on the walls of a storey (null: the top storey), as an IfcRoof of roof slabs: shape is gable, hip, shed or flat. outline is the [x, y] corners in metres of the rectangle it covers, or null for the bounding box of the storey's walls; an outline that is not a rectangle along x and y is replaced by its bounding box for now. pitch is degrees, more than 0 and at most 75 (defaults: 30 for gable and hip, 10 for shed; flat ignores it). overhang is metres beyond the outline at the eaves (default 0.4, for flat 0), thickness metres (default 0.25). ridge is x or y: for gable the direction of the ridge (null: along the longer side), for shed the axis it falls along, down toward negative x or y (null: y, so to the south when y points north); hip and flat ignore it. base is the eaves height in metres above the storey (null: the top of the storey's walls, else 2.7). With type (the ref of a define_type roof type, or a roof type's GlobalId or id) every roof slab takes its thickness from the type's layers, so leave thickness null. status is NEW, EXISTING, DEMOLISH or TEMPORARY as the brief says, else null; the app marks the roof external itself. Answers the ref of the roof.",
+      "operation": {
+        "type": "object",
+        "description": "pitch is 0 for a flat roof and more than 0 otherwise; ridge is null unless the shape is gable or shed; the outline's bounding box spans at least roof_min_span along x and y. thickness is null only with a type of the model.",
+        "properties": {
+          "tool": {"const": "create_roof"},
+          "storey": {
+            "type": ["string", "null"],
+            "maxLength": 200
+          },
+          "shape": {
+            "type": "string",
+            "enum": ["gable", "hip", "shed", "flat"],
+            "x-enum": "roof_shapes"
+          },
+          "outline": {
+            "type": ["array", "null"],
+            "items": {
+              "type": "array",
+              "items": {"type": "number"},
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "minItems": 3
+          },
+          "pitch": {"type": "number", "minimum": 0, "maximum": 75},
+          "overhang": {"type": "number", "minimum": 0},
+          "thickness": {
+            "type": ["number", "null"],
+            "exclusiveMinimum": 0
+          },
+          "ridge": {
+            "type": ["string", "null"],
+            "enum": ["x", "y", null]
+          },
+          "base": {
+            "type": ["number", "null"]
+          },
+          "name": {
+            "type": ["string", "null"],
+            "maxLength": 200
+          },
+          "type": {
+            "type": ["integer", "string"],
+            "minimum": 1,
+            "pattern": "^([0-9A-Za-z_$]{22}|new-[1-9][0-9]*)$"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["NEW", "EXISTING", "DEMOLISH", "TEMPORARY"],
+            "x-enum": "statuses"
+          }
+        },
+        "required": ["tool", "storey", "shape", "outline", "pitch", "overhang", "thickness", "ridge", "base", "name"],
+        "additionalProperties": false
+      },
+      "tool": {
+        "type": "object",
+        "properties": {
+          "storey": {
+            "type": ["string", "null"]
+          },
+          "shape": {"type": "string"},
+          "outline": {
+            "type": ["array", "null"],
+            "items": {
+              "type": "array",
+              "items": {"type": "number"}
+            }
+          },
+          "pitch": {
+            "type": ["number", "null"]
+          },
+          "overhang": {
+            "type": ["number", "null"]
+          },
+          "thickness": {
+            "type": ["number", "null"]
+          },
+          "ridge": {
+            "type": ["string", "null"]
+          },
+          "base": {
+            "type": ["number", "null"]
+          },
+          "name": {
+            "type": ["string", "null"]
+          },
+          "type": {
+            "type": ["integer", "string", "null"]
+          },
+          "status": {
+            "type": ["string", "null"]
+          }
+        }
+      },
+      "limits": ["text_length", "min_outline_corners", "roof_max_pitch", "roof_min_span", "type_tolerance"],
+      "examples": [
+        {
+          "tool": {
+            "storey": "Plan 2",
+            "shape": "gable",
+            "outline": [
+              [0, 0],
+              [12, 0],
+              [12, 10],
+              [0, 10]
+            ],
+            "pitch": 27,
+            "overhang": null,
+            "thickness": null,
+            "ridge": "x",
+            "base": null,
+            "name": "Roof",
+            "type": null,
+            "status": "NEW"
+          },
+          "operation": {
+            "tool": "create_roof",
+            "storey": "Plan 2",
+            "shape": "gable",
+            "outline": [
+              [0, 0],
+              [12, 0],
+              [12, 10],
+              [0, 10]
+            ],
+            "pitch": 27,
+            "overhang": 0.4,
+            "thickness": 0.25,
+            "ridge": "x",
+            "base": null,
+            "name": "Roof",
+            "status": "NEW"
+          }
+        }
+      ]
+    },
+    {
+      "name": "create_opening",
+      "since": "1.0.0",
+      "effect": "create",
+      "ref": "one",
+      "server": true,
+      "summary": "Cut an opening in a wall, filled with a door or a window or empty.",
+      "description": "Cut an opening in a wall (wall_id: its id or ref), offset metres from the wall's start, width by height metres, sill metres above the storey, and fill it with a door or a window (fill: door, window or null). Defaults: width 0.9, height 2.1, sill 0. With type (the ref of a define_type door or window type, or such a type's GlobalId or id, with fill door or window) the door or window takes its width, height and geometry from the type, so leave width and height null; it stands flush with the wall's left face as seen from the wall's start toward its end (the inside of an outer wall drawn counter-clockwise), and a door opens toward that side, a LEFT door with its hinges at the opening's side nearest the wall's start; side right turns it around, flush with the right face and opening toward it (side null: left). Answers the ref of the door or window, or of the opening.",
+      "operation": {
+        "type": "object",
+        "description": "type and side come together, and fill is then door or window; width and height are null only with a type of the model.",
+        "properties": {
+          "tool": {"const": "create_opening"},
+          "wall_id": {
+            "type": ["integer", "string"],
+            "minimum": 1,
+            "pattern": "^([0-9A-Za-z_$]{22}|new-[1-9][0-9]*)$"
+          },
+          "offset": {"type": "number"},
+          "width": {
+            "type": ["number", "null"],
+            "exclusiveMinimum": 0
+          },
+          "height": {
+            "type": ["number", "null"],
+            "exclusiveMinimum": 0
+          },
+          "sill": {"type": "number"},
+          "fill": {
+            "type": ["string", "null"],
+            "enum": ["door", "window", null]
+          },
+          "name": {
+            "type": ["string", "null"],
+            "maxLength": 200
+          },
+          "type": {
+            "type": ["integer", "string"],
+            "minimum": 1,
+            "pattern": "^([0-9A-Za-z_$]{22}|new-[1-9][0-9]*)$"
+          },
+          "side": {
+            "type": "string",
+            "enum": ["left", "right"]
+          }
+        },
+        "required": ["tool", "wall_id", "offset", "width", "height", "sill", "fill", "name"],
+        "additionalProperties": false
+      },
+      "tool": {
+        "type": "object",
+        "properties": {
+          "wall_id": {
+            "type": ["integer", "string"]
+          },
+          "offset": {
+            "type": ["number", "null"]
+          },
+          "width": {
+            "type": ["number", "null"]
+          },
+          "height": {
+            "type": ["number", "null"]
+          },
+          "sill": {
+            "type": ["number", "null"]
+          },
+          "fill": {
+            "type": ["string", "null"]
+          },
+          "name": {
+            "type": ["string", "null"]
+          },
+          "type": {
+            "type": ["integer", "string", "null"]
+          },
+          "side": {
+            "type": ["string", "null"]
+          }
+        }
+      },
+      "limits": ["text_length", "type_tolerance"],
+      "examples": [
+        {
+          "tool": {
+            "wall_id": "new-4",
+            "offset": 2,
+            "width": 1.2,
+            "height": 1.2,
+            "sill": 0.9,
+            "fill": "window",
+            "name": null,
+            "type": null,
+            "side": null
+          },
+          "operation": {
+            "tool": "create_opening",
+            "wall_id": "new-4",
+            "offset": 2,
+            "width": 1.2,
+            "height": 1.2,
+            "sill": 0.9,
+            "fill": "window",
+            "name": null
+          }
+        },
+        {
+          "tool": {
+            "wall_id": "new-4",
+            "offset": 5,
+            "width": null,
+            "height": null,
+            "sill": null,
+            "fill": null,
+            "name": "Entrance door",
+            "type": "new-2",
+            "side": "right"
+          },
+          "operation": {
+            "tool": "create_opening",
+            "wall_id": "new-4",
+            "offset": 5,
+            "width": 1,
+            "height": 2.1,
+            "sill": 0,
+            "fill": "door",
+            "name": "Entrance door",
+            "type": "new-2",
+            "side": "right"
+          }
+        }
+      ]
+    },
+    {
+      "name": "create_element",
+      "since": "1.0.0",
+      "effect": "create",
+      "ref": "one",
+      "server": true,
+      "summary": "Add a building element without a tool of its own, a straight stair or a curtain wall.",
+      "description": "Add a building element that has no tool of its own, of the most specific IFC class: IfcColumn, IfcBeam, IfcMember, IfcFooting, IfcPile, IfcCovering, IfcRailing, IfcChimney, IfcShadingDevice, IfcSanitaryTerminal, IfcFurniture (IfcFurnishingElement in IFC2X3), IfcStair for a straight stair or IfcCurtainWall for a glass façade; never IfcBuildingElementProxy. predefined_type is a value of the class's list (search_ifc_class gives them), such as COLUMN; BEAM or LINTEL; STUD or RAFTER; PAD_FOOTING or STRIP_FOOTING; BORED or DRIVEN; FLOORING, CEILING, CLADDING, ROOFING or INSULATION; HANDRAIL, GUARDRAIL or BALUSTRADE; JALOUSIE or AWNING; WASHHANDBASIN or TOILETPAN; TABLE or BED; null for NOTDEFINED or the type's, and USERDEFINED only with object_type. type is the ref of a define_type step of the class's kind (column, beam, footing, covering, railing or curtain_wall) or a type's GlobalId or id. at is [x, y] metres in the storey's plane, z metres above the storey and rotation degrees counter-clockwise from x. shape is the body: profile rectangle (x by y metres), circle (radius) or polygon (outline, [x, y] corners in the storey's plane; at and rotation are then ignored), extruded depth metres. along z (the default) stands the profile in the plan centred on at and extrudes it up from z: a column, footing, pile, covering, chimney, sanitary terminal or furniture (give a footing or a pile a negative z to reach down). along x lays the profile across, centred on a line at height z, and extrudes it from at in the direction of rotation, x its width and y its height: a beam, member or railing. A covering with a type takes its depth from the type's layers, so leave depth null. part_of (a ref, GlobalId or id) makes the element a part of a whole, such as a railing of a stair: aggregated in it and on its storey, not in the storey itself, so leave storey null. host (only for IfcCovering) is the element or space it covers. For IfcStair shape is null and stair is the flight: risers (the number of risers, from 2), riser_height and tread_length in metres, width (default 1), thickness (the waist at right angles to the slope, at least riser_height; default 0.2) and landing (the length in metres of a landing at the top, or null); at is the foot of the first riser's middle and rotation the direction it rises, and the last riser is the front edge of the landing or of the floor above. For IfcCurtainWall at, z, rotation, shape and stair are null and curtain is the façade, along its axis as a wall is: start and end [x, y] metres in the storey's plane, height (default 3) and base metres above the storey (default 0), and its even grid: bays, the number of bays along it, or bay_width, the most a bay is wide in metres, and rows or row_height up it the same way (both null: 1.5 m); predefined_type is null. The app makes its mullions and transoms (IfcMember MULLION) and its glass panels (IfcPlate CURTAIN_PANEL) as its parts, with the sizes and materials of its type (define_type curtain_wall; without one 0.05 × 0.15 m aluminium and 0.03 m glass), and sets its IsExternal from the topology, where it counts as a wall: let it meet the walls on their lines, as walls meet. Answers the ref of the element.",
+      "operation": {
+        "type": "object",
+        "description": "An IfcStair has at and stair (predefined_type STRAIGHT_RUN_STAIR or null); an IfcCurtainWall has curtain and part_names, with at, z, rotation, shape, stair, part_of and host null (predefined_type NOTDEFINED, USERDEFINED or null); every other class has shape, and at unless the shape is a polygon. host is for an IfcCovering. USERDEFINED needs object_type.",
+        "properties": {
+          "tool": {"const": "create_element"},
+          "storey": {
+            "type": ["string", "null"],
+            "maxLength": 200
+          },
+          "ifc_class": {
+            "type": "string",
+            "enum": [
+              "IfcColumn",
+              "IfcBeam",
+              "IfcMember",
+              "IfcFooting",
+              "IfcPile",
+              "IfcCovering",
+              "IfcRailing",
+              "IfcChimney",
+              "IfcShadingDevice",
+              "IfcSanitaryTerminal",
+              "IfcFurniture",
+              "IfcFurnishingElement",
+              "IfcStair",
+              "IfcCurtainWall"
+            ],
+            "x-enum": "element_classes"
+          },
+          "predefined_type": {
+            "type": ["string", "null"],
+            "pattern": "^[A-Z][A-Z0-9_]*$"
+          },
+          "object_type": {
+            "type": ["string", "null"],
+            "maxLength": 200,
+            "pattern": "\\S"
+          },
+          "name": {
+            "type": ["string", "null"],
+            "maxLength": 200
+          },
+          "at": {
+            "type": ["array", "null"],
+            "items": {"type": "number"},
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "z": {
+            "type": ["number", "null"]
+          },
+          "rotation": {
+            "type": ["number", "null"]
+          },
+          "shape": {
+            "type": ["object", "null"],
+            "description": "A rectangle has x and y, a circle radius and a polygon outline (along z), the others null. depth is null only for an IfcCovering with a type of the model.",
+            "properties": {
+              "profile": {
+                "type": "string",
+                "enum": ["rectangle", "circle", "polygon"]
+              },
+              "x": {
+                "type": ["number", "null"],
+                "exclusiveMinimum": 0
+              },
+              "y": {
+                "type": ["number", "null"],
+                "exclusiveMinimum": 0
+              },
+              "radius": {
+                "type": ["number", "null"],
+                "exclusiveMinimum": 0
+              },
+              "outline": {
+                "type": ["array", "null"],
+                "items": {
+                  "type": "array",
+                  "items": {"type": "number"},
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "minItems": 3,
+                "maxItems": 500
+              },
+              "depth": {
+                "type": ["number", "null"],
+                "exclusiveMinimum": 0,
+                "maximum": 200
+              },
+              "along": {
+                "type": "string",
+                "enum": ["z", "x"]
+              }
+            },
+            "required": ["profile", "x", "y", "radius", "outline", "depth", "along"],
+            "additionalProperties": false
+          },
+          "stair": {
+            "type": ["object", "null"],
+            "description": "thickness is at least riser_height.",
+            "properties": {
+              "risers": {"type": "integer", "minimum": 2, "maximum": 60},
+              "riser_height": {"type": "number", "exclusiveMinimum": 0},
+              "tread_length": {"type": "number", "exclusiveMinimum": 0},
+              "width": {"type": "number", "exclusiveMinimum": 0},
+              "thickness": {"type": "number", "exclusiveMinimum": 0},
+              "landing": {
+                "type": ["number", "null"],
+                "exclusiveMinimum": 0
+              }
+            },
+            "required": ["risers", "riser_height", "tread_length", "width", "thickness", "landing"],
+            "additionalProperties": false
+          },
+          "part_of": {
+            "type": ["integer", "string", "null"],
+            "minimum": 1,
+            "pattern": "^([0-9A-Za-z_$]{22}|new-[1-9][0-9]*)$"
+          },
+          "host": {
+            "type": ["integer", "string", "null"],
+            "minimum": 1,
+            "pattern": "^([0-9A-Za-z_$]{22}|new-[1-9][0-9]*)$"
+          },
+          "type": {
+            "type": ["integer", "string"],
+            "minimum": 1,
+            "pattern": "^([0-9A-Za-z_$]{22}|new-[1-9][0-9]*)$"
+          },
+          "curtain": {
+            "type": "object",
+            "description": "Of bays and bay_width one is null, and of rows and row_height; start and end are at least curtain_min_length apart, there are at most curtain_max_panels panels and each is at least curtain_min_panel wide and high.",
+            "properties": {
+              "start": {
+                "type": "array",
+                "items": {"type": "number"},
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "end": {
+                "type": "array",
+                "items": {"type": "number"},
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "height": {"type": "number", "exclusiveMinimum": 0, "maximum": 200},
+              "base": {"type": "number"},
+              "bays": {
+                "type": ["integer", "null"],
+                "minimum": 1,
+                "maximum": 100
+              },
+              "bay_width": {
+                "type": ["number", "null"],
+                "exclusiveMinimum": 0
+              },
+              "rows": {
+                "type": ["integer", "null"],
+                "minimum": 1,
+                "maximum": 40
+              },
+              "row_height": {
+                "type": ["number", "null"],
+                "exclusiveMinimum": 0
+              }
+            },
+            "required": ["start", "end", "height", "base", "bays", "bay_width", "rows", "row_height"],
+            "additionalProperties": false
+          },
+          "part_names": {
+            "type": "object",
+            "properties": {
+              "panel": {"type": "string", "maxLength": 60},
+              "mullion": {"type": "string", "maxLength": 60},
+              "transom": {"type": "string", "maxLength": 60}
+            },
+            "required": ["panel", "mullion", "transom"],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "tool",
+          "storey",
+          "ifc_class",
+          "predefined_type",
+          "object_type",
+          "name",
+          "at",
+          "z",
+          "rotation",
+          "shape",
+          "stair",
+          "part_of",
+          "host"
+        ],
+        "additionalProperties": false
+      },
+      "tool": {
+        "type": "object",
+        "properties": {
+          "storey": {
+            "type": ["string", "null"]
+          },
+          "ifc_class": {"type": "string"},
+          "predefined_type": {
+            "type": ["string", "null"]
+          },
+          "object_type": {
+            "type": ["string", "null"]
+          },
+          "type": {
+            "type": ["integer", "string", "null"]
+          },
+          "name": {
+            "type": ["string", "null"]
+          },
+          "at": {
+            "type": ["array", "null"],
+            "items": {"type": "number"}
+          },
+          "z": {
+            "type": ["number", "null"]
+          },
+          "rotation": {
+            "type": ["number", "null"]
+          },
+          "shape": {
+            "type": ["object", "null"],
+            "properties": {
+              "profile": {"type": "string"},
+              "x": {
+                "type": ["number", "null"]
+              },
+              "y": {
+                "type": ["number", "null"]
+              },
+              "radius": {
+                "type": ["number", "null"]
+              },
+              "outline": {
+                "type": ["array", "null"],
+                "items": {
+                  "type": "array",
+                  "items": {"type": "number"}
+                }
+              },
+              "depth": {
+                "type": ["number", "null"]
+              },
+              "along": {
+                "type": ["string", "null"]
+              }
+            },
+            "required": ["profile", "x", "y", "radius", "outline", "depth", "along"],
+            "additionalProperties": false
+          },
+          "stair": {
+            "type": ["object", "null"],
+            "properties": {
+              "risers": {
+                "type": ["integer", "null"]
+              },
+              "riser_height": {
+                "type": ["number", "null"]
+              },
+              "tread_length": {
+                "type": ["number", "null"]
+              },
+              "width": {
+                "type": ["number", "null"]
+              },
+              "thickness": {
+                "type": ["number", "null"]
+              },
+              "landing": {
+                "type": ["number", "null"]
+              }
+            },
+            "required": ["risers", "riser_height", "tread_length", "width", "thickness", "landing"],
+            "additionalProperties": false
+          },
+          "curtain": {
+            "type": ["object", "null"],
+            "properties": {
+              "start": {
+                "type": ["array", "null"],
+                "items": {"type": "number"}
+              },
+              "end": {
+                "type": ["array", "null"],
+                "items": {"type": "number"}
+              },
+              "height": {
+                "type": ["number", "null"]
+              },
+              "base": {
+                "type": ["number", "null"]
+              },
+              "bays": {
+                "type": ["integer", "null"]
+              },
+              "bay_width": {
+                "type": ["number", "null"]
+              },
+              "rows": {
+                "type": ["integer", "null"]
+              },
+              "row_height": {
+                "type": ["number", "null"]
+              }
+            },
+            "required": ["start", "end", "height", "base", "bays", "bay_width", "rows", "row_height"],
+            "additionalProperties": false
+          },
+          "part_of": {
+            "type": ["integer", "string", "null"]
+          },
+          "host": {
+            "type": ["integer", "string", "null"]
+          }
+        }
+      },
+      "limits": [
+        "text_length",
+        "min_outline_corners",
+        "max_outline",
+        "max_depth",
+        "type_tolerance",
+        "min_risers",
+        "max_risers",
+        "curtain_min_length",
+        "curtain_max_height",
+        "curtain_max_bays",
+        "curtain_max_rows",
+        "curtain_max_panels",
+        "curtain_min_panel",
+        "part_name_length"
+      ],
+      "examples": [
+        {
+          "tool": {
+            "storey": "Plan 1",
+            "ifc_class": "IfcColumn",
+            "predefined_type": "COLUMN",
+            "object_type": null,
+            "type": null,
+            "name": "C1",
+            "at": [6, 5],
+            "z": null,
+            "rotation": null,
+            "shape": {
+              "profile": "rectangle",
+              "x": 0.3,
+              "y": 0.3,
+              "radius": null,
+              "outline": null,
+              "depth": 3,
+              "along": null
+            },
+            "stair": null,
+            "curtain": null,
+            "part_of": null,
+            "host": null
+          },
+          "operation": {
+            "tool": "create_element",
+            "storey": "Plan 1",
+            "ifc_class": "IfcColumn",
+            "predefined_type": "COLUMN",
+            "object_type": null,
+            "name": "C1",
+            "at": [6, 5],
+            "z": 0,
+            "rotation": 0,
+            "shape": {
+              "profile": "rectangle",
+              "x": 0.3,
+              "y": 0.3,
+              "radius": null,
+              "outline": null,
+              "depth": 3,
+              "along": "z"
+            },
+            "stair": null,
+            "part_of": null,
+            "host": null
+          }
+        },
+        {
+          "tool": {
+            "storey": "Plan 1",
+            "ifc_class": "IfcStair",
+            "predefined_type": null,
+            "object_type": null,
+            "type": null,
+            "name": "Stair 1",
+            "at": [1, 1],
+            "z": null,
+            "rotation": 90,
+            "shape": null,
+            "stair": {
+              "risers": 17,
+              "riser_height": 0.176,
+              "tread_length": 0.27,
+              "width": 1,
+              "thickness": null,
+              "landing": 1.2
+            },
+            "curtain": null,
+            "part_of": null,
+            "host": null
+          },
+          "operation": {
+            "tool": "create_element",
+            "storey": "Plan 1",
+            "ifc_class": "IfcStair",
+            "predefined_type": null,
+            "object_type": null,
+            "name": "Stair 1",
+            "at": [1, 1],
+            "z": 0,
+            "rotation": 90,
+            "shape": null,
+            "stair": {
+              "risers": 17,
+              "riser_height": 0.176,
+              "tread_length": 0.27,
+              "width": 1,
+              "thickness": 0.2,
+              "landing": 1.2
+            },
+            "part_of": null,
+            "host": null
+          }
+        },
+        {
+          "tool": {
+            "storey": null,
+            "ifc_class": "IfcRailing",
+            "predefined_type": "HANDRAIL",
+            "object_type": null,
+            "type": null,
+            "name": null,
+            "at": [1.5, 1],
+            "z": 0.9,
+            "rotation": 90,
+            "shape": {
+              "profile": "circle",
+              "x": null,
+              "y": null,
+              "radius": 0.025,
+              "outline": null,
+              "depth": 4.6,
+              "along": "x"
+            },
+            "stair": null,
+            "curtain": null,
+            "part_of": "new-11",
+            "host": null
+          },
+          "operation": {
+            "tool": "create_element",
+            "storey": null,
+            "ifc_class": "IfcRailing",
+            "predefined_type": "HANDRAIL",
+            "object_type": null,
+            "name": null,
+            "at": [1.5, 1],
+            "z": 0.9,
+            "rotation": 90,
+            "shape": {
+              "profile": "circle",
+              "x": null,
+              "y": null,
+              "radius": 0.025,
+              "outline": null,
+              "depth": 4.6,
+              "along": "x"
+            },
+            "stair": null,
+            "part_of": "new-11",
+            "host": null
+          }
+        },
+        {
+          "tool": {
+            "storey": "Plan 1",
+            "ifc_class": "IfcCurtainWall",
+            "predefined_type": null,
+            "object_type": null,
+            "type": "new-3",
+            "name": "Facade 1",
+            "at": null,
+            "z": null,
+            "rotation": null,
+            "shape": null,
+            "stair": null,
+            "curtain": {
+              "start": [0, 10],
+              "end": [6, 10],
+              "height": 3,
+              "base": null,
+              "bays": 4,
+              "bay_width": null,
+              "rows": null,
+              "row_height": null
+            },
+            "part_of": null,
+            "host": null
+          },
+          "operation": {
+            "tool": "create_element",
+            "storey": "Plan 1",
+            "ifc_class": "IfcCurtainWall",
+            "predefined_type": null,
+            "object_type": null,
+            "name": "Facade 1",
+            "at": null,
+            "z": null,
+            "rotation": null,
+            "shape": null,
+            "stair": null,
+            "part_of": null,
+            "host": null,
+            "type": "new-3",
+            "curtain": {
+              "start": [0, 10],
+              "end": [6, 10],
+              "height": 3,
+              "base": 0,
+              "bays": 4,
+              "bay_width": null,
+              "rows": null,
+              "row_height": 1.5
+            },
+            "part_names": {"panel": "Panel", "mullion": "Mullion", "transom": "Transom"}
+          }
+        }
+      ]
+    },
+    {
+      "name": "create_spaces",
+      "since": "1.0.0",
+      "effect": "create",
+      "ref": "per_item",
+      "server": true,
+      "summary": "Make the rooms the walls enclose into spaces.",
+      "description": "Create the rooms the walls enclose as spaces (IfcSpace), from the topology of the model as it stands at this step, so that walls created earlier in the change set count. Each space gets the room's outline extruded to its height, is aggregated in its storey, gets Qto_SpaceBaseQuantities, and gets space boundaries to the walls along its edge and to the doors and windows in them (a door created later in such a wall joins them). storey is the storey's name; null makes every room on every storey with rooms, and then rooms must be null. rooms lists the rooms: each by at, an [x, y] point inside it in metres in the storey's plane, or by index, its index in get_topology (the other null), with name from the room programme (such as Kitchen) and long_name or null; null makes every room, named Room 1, Room 2 … in the person's language. Give each listed room a number, unique in the building (such as the storey's number and two digits: 101, 102 … on Plan 1): the number becomes the space's Name, the name its LongName and long_name its description; with number null the name is the Name and long_name the LongName. room_type is the room's type when the brief gives one (such as Bedroom), written as ObjectType with PredefinedType USERDEFINED; null when not given. A room that a space covers already is left out. height is metres (null: up to the next storey, or the walls' height on the top storey). Answers one ref per listed room, in order; with rooms null the spaces get no refs.",
+      "operation": {
+        "type": "object",
+        "description": "rooms needs a storey; a room has at or index, not both; indexes and numbers are not repeated. default_name ({n} for the room's index) is null when rooms are listed.",
+        "properties": {
+          "tool": {"const": "create_spaces"},
+          "storey": {
+            "type": ["string", "null"],
+            "maxLength": 200
+          },
+          "rooms": {
+            "type": ["array", "null"],
+            "items": {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "type": ["array", "null"],
+                  "items": {"type": "number"},
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "index": {
+                  "type": ["integer", "null"],
+                  "minimum": 1
+                },
+                "name": {"type": "string", "maxLength": 200, "pattern": "\\S"},
+                "long_name": {
+                  "type": ["string", "null"],
+                  "maxLength": 200
+                },
+                "number": {"type": "string", "maxLength": 60, "pattern": "\\S"},
+                "room_type": {"type": "string", "maxLength": 200, "pattern": "\\S"}
+              },
+              "required": ["at", "index", "name", "long_name"],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 200
+          },
+          "height": {
+            "type": ["number", "null"],
+            "exclusiveMinimum": 0
+          },
+          "default_name": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["tool", "storey", "rooms", "height", "default_name"],
+        "additionalProperties": false
+      },
+      "tool": {
+        "type": "object",
+        "properties": {
+          "storey": {
+            "type": ["string", "null"]
+          },
+          "rooms": {
+            "type": ["array", "null"],
+            "items": {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "type": ["array", "null"],
+                  "items": {"type": "number"}
+                },
+                "index": {
+                  "type": ["integer", "null"]
+                },
+                "name": {"type": "string"},
+                "long_name": {
+                  "type": ["string", "null"]
+                },
+                "number": {
+                  "type": ["string", "null"]
+                },
+                "room_type": {
+                  "type": ["string", "null"]
+                }
+              },
+              "required": ["at", "index", "name", "long_name", "number", "room_type"],
+              "additionalProperties": false
+            }
+          },
+          "height": {
+            "type": ["number", "null"]
+          }
+        }
+      },
+      "limits": ["text_length", "max_rooms", "room_number_length"],
+      "examples": [
+        {
+          "tool": {
+            "storey": "Plan 1",
+            "rooms": [
+              {
+                "at": [3, 5],
+                "index": null,
+                "name": "Living room",
+                "long_name": null,
+                "number": "101",
+                "room_type": "Living room"
+              },
+              {
+                "at": null,
+                "index": 2,
+                "name": "Kitchen",
+                "long_name": "Kitchen and dining",
+                "number": "102",
+                "room_type": null
+              }
+            ],
+            "height": null
+          },
+          "operation": {
+            "tool": "create_spaces",
+            "storey": "Plan 1",
+            "rooms": [
+              {
+                "at": [3, 5],
+                "index": null,
+                "name": "Living room",
+                "long_name": null,
+                "number": "101",
+                "room_type": "Living room"
+              },
+              {"at": null, "index": 2, "name": "Kitchen", "long_name": "Kitchen and dining", "number": "102"}
+            ],
+            "height": null,
+            "default_name": null
+          }
+        },
+        {
+          "tool": {"storey": null, "rooms": null, "height": 2.5},
+          "operation": {
+            "tool": "create_spaces",
+            "storey": null,
+            "rooms": null,
+            "height": 2.5,
+            "default_name": "Room {n}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "set_properties",
+      "since": "1.0.0",
+      "effect": "change",
+      "ref": "none",
+      "server": true,
+      "summary": "Set properties of one property or quantity set on elements or types.",
+      "description": "Set properties in one property set (pset) on elements or types (ids: ids or refs): properties is a list of {name, value} with string, number or boolean values. Use IFC's own sets first (Pset_… for properties, Qto_… for quantities, such as Pset_WallCommon): the app checks them against the schema's templates when the change set is applied, so give the template's property names; a boolean is true or false, a measure a number without its unit (40, not \"40 dB\"; lengths in metres, areas m², volumes m³, angles degrees), an enumeration one of its values. A set of your own must never start with Pset_ or Qto_: name it country-origin-project_Name (such as SE-ACME-42_Acoustics), its properties in PascalCase without å, ä or ö, and its values without units. Never set IsExternal on walls, doors, windows or roofs, which the app sets from the topology, nor the base quantities, which it computes. Missing sets are created.",
+      "operation": {
+        "type": "object",
+        "description": "pset is not Pset_ or Qto_ alone; a text value is not a number with one of value_units after it.",
+        "properties": {
+          "tool": {"const": "set_properties"},
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": ["integer", "string"],
+              "minimum": 1,
+              "pattern": "^([0-9A-Za-z_$]{22}|new-[1-9][0-9]*)$"
+            },
+            "minItems": 1,
+            "maxItems": 500
+          },
+          "pset": {"type": "string", "maxLength": 200, "pattern": "\\S"},
+          "properties": {
+            "type": "object",
+            "minProperties": 1,
+            "propertyNames": {"maxLength": 200, "pattern": "\\S"},
+            "additionalProperties": {
+              "type": ["string", "number", "boolean"],
+              "maxLength": 1000
+            }
+          }
+        },
+        "required": ["tool", "ids", "pset", "properties"],
+        "additionalProperties": false
+      },
+      "tool": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": ["integer", "string"]
+            }
+          },
+          "pset": {"type": "string"},
+          "properties": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {"type": "string"},
+                "value": {
+                  "type": ["string", "number", "boolean"]
+                }
+              },
+              "required": ["name", "value"],
+              "additionalProperties": false
+            }
+          }
+        }
+      },
+      "limits": ["max_ids", "text_length", "property_value_length"],
+      "examples": [
+        {
+          "tool": {
+            "ids": ["new-4"],
+            "pset": "Pset_WallCommon",
+            "properties": [
+              {"name": "FireRating", "value": "EI 60"},
+              {"name": "ThermalTransmittance", "value": 0.18}
+            ]
+          },
+          "operation": {
+            "tool": "set_properties",
+            "ids": ["new-4"],
+            "pset": "Pset_WallCommon",
+            "properties": {"FireRating": "EI 60", "ThermalTransmittance": 0.18}
+          }
+        },
+        {
+          "tool": {
+            "ids": ["new-10"],
+            "pset": "SE-ACME-42_Structure",
+            "properties": [
+              {"name": "ExposureClass", "value": "XC1"},
+              {"name": "Prefabricated", "value": true}
+            ]
+          },
+          "operation": {
+            "tool": "set_properties",
+            "ids": ["new-10"],
+            "pset": "SE-ACME-42_Structure",
+            "properties": {"ExposureClass": "XC1", "Prefabricated": true}
+          }
+        }
+      ]
+    },
+    {
+      "name": "set_classification",
+      "since": "1.0.0",
+      "effect": "change",
+      "ref": "none",
+      "server": true,
+      "summary": "Classify elements with a class of a named classification system.",
+      "description": "Classify elements (ids or refs) with a class of the classification system the person names; never assume a system. The IFC class with its PredefinedType is the classification itself (choose it with search_ifc_class); this adds a system on top. system is that system's name, name the class name, code its code and uri its address (for a bSDD class its uri). Written as an IfcClassificationReference under the system's IfcClassification, shared only when the system, the code and the uri match. edition, source and dictionary_uri describe the system (its edition, its publisher and the dictionary's address) and are written on its IfcClassification; the same system with another edition or dictionary_uri is another IfcClassification. search_bsdd finds a class in a free bSDD dictionary: take its dictionary as system with its edition, source and dictionary_uri. Never invent a code or an edition; null when not known.",
+      "operation": {
+        "type": "object",
+        "properties": {
+          "tool": {"const": "set_classification"},
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": ["integer", "string"],
+              "minimum": 1,
+              "pattern": "^([0-9A-Za-z_$]{22}|new-[1-9][0-9]*)$"
+            },
+            "minItems": 1,
+            "maxItems": 500
+          },
+          "system": {"type": "string", "maxLength": 200, "pattern": "\\S"},
+          "code": {
+            "type": ["string", "null"],
+            "maxLength": 200
+          },
+          "name": {"type": "string", "maxLength": 200, "pattern": "\\S"},
+          "uri": {
+            "type": ["string", "null"],
+            "maxLength": 200
+          },
+          "edition": {"type": "string", "maxLength": 200},
+          "source": {"type": "string", "maxLength": 200},
+          "dictionary_uri": {"type": "string", "maxLength": 200}
+        },
+        "required": ["tool", "ids", "system", "code", "name", "uri"],
+        "additionalProperties": false
+      },
+      "tool": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": ["integer", "string"]
+            }
+          },
+          "system": {"type": "string"},
+          "name": {"type": "string"},
+          "code": {
+            "type": ["string", "null"]
+          },
+          "uri": {
+            "type": ["string", "null"]
+          },
+          "edition": {
+            "type": ["string", "null"]
+          },
+          "source": {
+            "type": ["string", "null"]
+          },
+          "dictionary_uri": {
+            "type": ["string", "null"]
+          }
+        }
+      },
+      "limits": ["max_ids", "text_length"],
+      "examples": [
+        {
+          "tool": {
+            "ids": ["new-4", "new-5"],
+            "system": "Example system",
+            "name": "Outer walls",
+            "code": "21.10",
+            "uri": "https://example.org/classes/21.10",
+            "edition": "2024",
+            "source": "Example publisher",
+            "dictionary_uri": "https://example.org/classes"
+          },
+          "operation": {
+            "tool": "set_classification",
+            "ids": ["new-4", "new-5"],
+            "system": "Example system",
+            "code": "21.10",
+            "name": "Outer walls",
+            "uri": "https://example.org/classes/21.10",
+            "edition": "2024",
+            "source": "Example publisher",
+            "dictionary_uri": "https://example.org/classes"
+          }
+        }
+      ]
+    },
+    {
+      "name": "assign",
+      "since": "1.0.0",
+      "effect": "change",
+      "ref": "none",
+      "server": true,
+      "summary": "Move elements to a storey, give them a material, or both.",
+      "description": "Move elements (ids or refs) to a storey (by name) and/or give them a material (by name, created when missing). Either may be null. category is the material's IFC category (concrete, steel, aluminium, block, brick, stone, wood, glass, gypsum, plastic or earth), given with the material when known, else null.",
+      "operation": {
+        "type": "object",
+        "description": "storey or material is not null; category comes with material.",
+        "properties": {
+          "tool": {"const": "assign"},
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": ["integer", "string"],
+              "minimum": 1,
+              "pattern": "^([0-9A-Za-z_$]{22}|new-[1-9][0-9]*)$"
+            },
+            "minItems": 1,
+            "maxItems": 500
+          },
+          "storey": {
+            "type": ["string", "null"],
+            "maxLength": 200
+          },
+          "material": {
+            "type": ["string", "null"],
+            "maxLength": 200
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "concrete",
+              "steel",
+              "aluminium",
+              "block",
+              "brick",
+              "stone",
+              "wood",
+              "glass",
+              "gypsum",
+              "plastic",
+              "earth"
+            ],
+            "x-enum": "material_categories"
+          }
+        },
+        "required": ["tool", "ids", "storey", "material"],
+        "additionalProperties": false
+      },
+      "tool": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": ["integer", "string"]
+            }
+          },
+          "storey": {
+            "type": ["string", "null"]
+          },
+          "material": {
+            "type": ["string", "null"]
+          },
+          "category": {
+            "type": ["string", "null"]
+          }
+        }
+      },
+      "limits": ["max_ids", "text_length"],
+      "examples": [
+        {
+          "tool": {
+            "ids": ["new-10"],
+            "storey": null,
+            "material": "Steel S355",
+            "category": "steel"
+          },
+          "operation": {
+            "tool": "assign",
+            "ids": ["new-10"],
+            "storey": null,
+            "material": "Steel S355",
+            "category": "steel"
+          }
+        }
+      ]
+    },
+    {
+      "name": "edit_element",
+      "since": "1.0.0",
+      "effect": "change",
+      "ref": "none",
+      "server": true,
+      "summary": "Change a wall, slab, opening or roof in place, keeping its GlobalId.",
+      "description": "Change an existing element in place, keeping its GlobalId: id is its id, GlobalId or ref, and every other field is null to keep it. A wall takes start and end ([x, y] metres in its storey's plane), thickness, height and type; its openings keep their place along it while its direction stays the same (else their offset from its start), the app joins it anew with the walls it meets, and the spaces along it follow the rooms the walls then enclose (the report names one they no longer enclose). A slab takes outline (its [x, y] corners in metres), thickness and type, its top staying where it is. An opening, or the door or window in it, takes offset (metres from the wall's start), width, height and sill; the opening and its door or window change together and must stay within the wall. A roof takes pitch, overhang and base (the eaves' height above the storey), and its roof slabs follow. Any element takes name. A typed wall or slab takes its thickness from its type, so give another wall or slab type (define_type) to change it. get_parameters reads an element's current measures. Change elements with this instead of deleting and recreating them.",
+      "operation": {
+        "type": "object",
+        "description": "At least one field besides id; besides name, the fields of one kind of element: a wall start, end, thickness, height and type; a slab outline, thickness and type; an opening, door or window offset, width, height and sill; a roof pitch, overhang and base.",
+        "properties": {
+          "tool": {"const": "edit_element"},
+          "id": {
+            "type": ["integer", "string"],
+            "minimum": 1,
+            "pattern": "^([0-9A-Za-z_$]{22}|new-[1-9][0-9]*)$"
+          },
+          "name": {"type": "string", "maxLength": 200, "pattern": "\\S"},
+          "start": {
+            "type": "array",
+            "items": {"type": "number"},
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "end": {
+            "type": "array",
+            "items": {"type": "number"},
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "outline": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {"type": "number"},
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "minItems": 3
+          },
+          "thickness": {"type": "number", "exclusiveMinimum": 0},
+          "height": {"type": "number", "exclusiveMinimum": 0},
+          "width": {"type": "number", "exclusiveMinimum": 0},
+          "offset": {"type": "number"},
+          "sill": {"type": "number"},
+          "base": {"type": "number"},
+          "pitch": {"type": "number", "exclusiveMinimum": 0, "maximum": 75},
+          "overhang": {"type": "number", "minimum": 0},
+          "type": {
+            "type": ["integer", "string"],
+            "minimum": 1,
+            "pattern": "^([0-9A-Za-z_$]{22}|new-[1-9][0-9]*)$"
+          }
+        },
+        "required": ["tool", "id"],
+        "additionalProperties": false
+      },
+      "tool": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": ["integer", "string"]
+          },
+          "name": {
+            "type": ["string", "null"]
+          },
+          "start": {
+            "type": ["array", "null"],
+            "items": {"type": "number"}
+          },
+          "end": {
+            "type": ["array", "null"],
+            "items": {"type": "number"}
+          },
+          "thickness": {
+            "type": ["number", "null"]
+          },
+          "height": {
+            "type": ["number", "null"]
+          },
+          "type": {
+            "type": ["integer", "string", "null"]
+          },
+          "outline": {
+            "type": ["array", "null"],
+            "items": {
+              "type": "array",
+              "items": {"type": "number"}
+            }
+          },
+          "offset": {
+            "type": ["number", "null"]
+          },
+          "width": {
+            "type": ["number", "null"]
+          },
+          "sill": {
+            "type": ["number", "null"]
+          },
+          "pitch": {
+            "type": ["number", "null"]
+          },
+          "overhang": {
+            "type": ["number", "null"]
+          },
+          "base": {
+            "type": ["number", "null"]
+          }
+        }
+      },
+      "limits": ["text_length", "min_outline_corners", "min_wall_length", "roof_max_pitch", "type_tolerance"],
+      "examples": [
+        {
+          "tool": {
+            "id": "new-5",
+            "name": null,
+            "start": null,
+            "end": [6, 8],
+            "thickness": null,
+            "height": 2.7,
+            "type": null,
+            "outline": null,
+            "offset": null,
+            "width": null,
+            "sill": null,
+            "pitch": null,
+            "overhang": null,
+            "base": null
+          },
+          "operation": {
+            "tool": "edit_element",
+            "id": "new-5",
+            "end": [6, 8],
+            "height": 2.7
+          }
+        },
+        {
+          "tool": {
+            "id": "new-7",
+            "name": null,
+            "start": null,
+            "end": null,
+            "thickness": null,
+            "height": null,
+            "type": null,
+            "outline": null,
+            "offset": null,
+            "width": null,
+            "sill": null,
+            "pitch": 30,
+            "overhang": 0.5,
+            "base": null
+          },
+          "operation": {"tool": "edit_element", "id": "new-7", "pitch": 30, "overhang": 0.5}
+        },
+        {
+          "tool": {
+            "id": "2O2Fr$t4X7Zf8NOew3FLOH",
+            "name": "Wall 12",
+            "start": null,
+            "end": null,
+            "thickness": null,
+            "height": null,
+            "type": null,
+            "outline": null,
+            "offset": null,
+            "width": null,
+            "sill": null,
+            "pitch": null,
+            "overhang": null,
+            "base": null
+          },
+          "operation": {"tool": "edit_element", "id": "2O2Fr$t4X7Zf8NOew3FLOH", "name": "Wall 12"}
+        }
+      ]
+    },
+    {
+      "name": "transform_elements",
+      "since": "1.0.0",
+      "effect": "change",
+      "ref": "none",
+      "server": true,
+      "summary": "Move elements by a displacement in their storey's plane.",
+      "description": "Move elements (ids or refs) by dx, dy, dz metres in their storey's plane. A door or window moves with its opening and must stay within its wall; to slide one along its wall, edit_element with offset is better. A moved wall takes its doors and windows along, is joined anew with the walls it then meets, and the spaces along it follow the rooms the walls then enclose; the report names a space they no longer enclose, which keeps its outline until the person decides. The site, the building and the storeys are never moved: their place and heights are the whole project's.",
+      "operation": {
+        "type": "object",
+        "description": "dx, dy and dz are not all 0.",
+        "properties": {
+          "tool": {"const": "transform_elements"},
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": ["integer", "string"],
+              "minimum": 1,
+              "pattern": "^([0-9A-Za-z_$]{22}|new-[1-9][0-9]*)$"
+            },
+            "minItems": 1,
+            "maxItems": 500
+          },
+          "dx": {"type": "number"},
+          "dy": {"type": "number"},
+          "dz": {"type": "number"}
+        },
+        "required": ["tool", "ids", "dx", "dy", "dz"],
+        "additionalProperties": false
+      },
+      "tool": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": ["integer", "string"]
+            }
+          },
+          "dx": {
+            "type": ["number", "null"]
+          },
+          "dy": {
+            "type": ["number", "null"]
+          },
+          "dz": {
+            "type": ["number", "null"]
+          }
+        }
+      },
+      "limits": ["max_ids"],
+      "examples": [
+        {
+          "tool": {
+            "ids": ["new-10"],
+            "dx": 0.5,
+            "dy": null,
+            "dz": null
+          },
+          "operation": {
+            "tool": "transform_elements",
+            "ids": ["new-10"],
+            "dx": 0.5,
+            "dy": 0,
+            "dz": 0
+          }
+        },
+        {
+          "tool": {
+            "ids": ["3vB2YO$MX4xv5uCqZZG05x", 1234],
+            "dx": 0,
+            "dy": -1.2,
+            "dz": null
+          },
+          "operation": {
+            "tool": "transform_elements",
+            "ids": ["3vB2YO$MX4xv5uCqZZG05x", 1234],
+            "dx": 0,
+            "dy": -1.2,
+            "dz": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "delete_elements",
+      "since": "1.0.0",
+      "effect": "delete",
+      "ref": "none",
+      "server": true,
+      "summary": "Delete elements with what depends on them.",
+      "description": "Delete elements (ids or refs) with what depends on them. Only when the person asked for it in this conversation; confirm must be true to say so, and the person confirms again before approval.",
+      "operation": {
+        "type": "object",
+        "properties": {
+          "tool": {"const": "delete_elements"},
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": ["integer", "string"],
+              "minimum": 1,
+              "pattern": "^([0-9A-Za-z_$]{22}|new-[1-9][0-9]*)$"
+            },
+            "minItems": 1,
+            "maxItems": 500
+          },
+          "confirm": {"const": true}
+        },
+        "required": ["tool", "ids", "confirm"],
+        "additionalProperties": false
+      },
+      "tool": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": ["integer", "string"]
+            }
+          },
+          "confirm": {
+            "type": ["boolean", "null"]
+          }
+        }
+      },
+      "limits": ["max_ids"],
+      "examples": [
+        {
+          "tool": {
+            "ids": ["new-12"],
+            "confirm": true
+          },
+          "operation": {
+            "tool": "delete_elements",
+            "ids": ["new-12"],
+            "confirm": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "set_site",
+      "since": "1.0.0",
+      "effect": "project",
+      "ref": "none",
+      "server": true,
+      "summary": "Place the model on earth: the site's position and the map conversion.",
+      "description": "Set the model's place on earth: the site's latitude and longitude in WGS 84 degrees (south and west negative), its elevation in metres above sea level, and, when the model is drawn in a projected coordinate system, the map conversion: crs is the EPSG code (such as EPSG:3006 for SWEREF 99 TM), eastings and northings the coordinates of the model's origin in metres, and rotation the angle in degrees from grid east (the map's x axis, along the eastings) to the model's X axis, counter-clockwise positive, as IfcMapConversion measures it (0 when null: the model's X axis points east and its Y axis north). crs, eastings and northings go together; site_name renames the site. For a building in Sweden prefer the local SWEREF 99 zone with RH 2000 heights as one compound code, EPSG:5846 to EPSG:5857 for the zones 12 00 to 23 15 in the order of EPSG:3007 to EPSG:3018 (such as EPSG:5850 for SWEREF 99 18 00 + RH 2000), when the eastings and northings are in that zone; coordinates in SWEREF 99 TM take EPSG:5845 (TM + RH 2000). Never convert coordinates between zones yourself: use the code of the coordinates you were given. vertical_datum is the height system of the elevation when the code does not give one (null: RH 2000 for EPSG:3006 to EPSG:3018). One call per model is enough: a second call replaces the first.",
+      "operation": {
+        "type": "object",
+        "description": "eastings and northings are numbers with a crs and null without; vertical_datum comes with a crs that is not one of rh2000_codes.",
+        "properties": {
+          "tool": {"const": "set_site"},
+          "latitude": {"type": "number", "minimum": -90, "maximum": 90},
+          "longitude": {"type": "number", "minimum": -180, "maximum": 180},
+          "elevation": {
+            "type": ["number", "null"]
+          },
+          "crs": {
+            "type": ["string", "null"],
+            "maxLength": 200,
+            "pattern": "^EPSG:[0-9]+$"
+          },
+          "eastings": {
+            "type": ["number", "null"]
+          },
+          "northings": {
+            "type": ["number", "null"]
+          },
+          "rotation": {"type": "number"},
+          "site_name": {
+            "type": ["string", "null"],
+            "maxLength": 200
+          },
+          "vertical_datum": {"type": "string", "maxLength": 60, "pattern": "\\S"}
+        },
+        "required": [
+          "tool",
+          "latitude",
+          "longitude",
+          "elevation",
+          "crs",
+          "eastings",
+          "northings",
+          "rotation",
+          "site_name"
+        ],
+        "additionalProperties": false
+      },
+      "tool": {
+        "type": "object",
+        "properties": {
+          "latitude": {"type": "number"},
+          "longitude": {"type": "number"},
+          "elevation": {
+            "type": ["number", "null"]
+          },
+          "crs": {
+            "type": ["string", "null"]
+          },
+          "eastings": {
+            "type": ["number", "null"]
+          },
+          "northings": {
+            "type": ["number", "null"]
+          },
+          "rotation": {
+            "type": ["number", "null"]
+          },
+          "site_name": {
+            "type": ["string", "null"]
+          },
+          "vertical_datum": {
+            "type": ["string", "null"]
+          }
+        }
+      },
+      "limits": ["text_length", "max_latitude", "max_longitude", "vertical_datum_length"],
+      "examples": [
+        {
+          "tool": {
+            "latitude": 59.3293,
+            "longitude": 18.0686,
+            "elevation": 28.5,
+            "crs": "EPSG:5850",
+            "eastings": 153900,
+            "northings": 6580800,
+            "rotation": null,
+            "site_name": "Site",
+            "vertical_datum": null
+          },
+          "operation": {
+            "tool": "set_site",
+            "latitude": 59.3293,
+            "longitude": 18.0686,
+            "elevation": 28.5,
+            "crs": "EPSG:5850",
+            "eastings": 153900,
+            "northings": 6580800,
+            "rotation": 0,
+            "site_name": "Site"
+          }
+        },
+        {
+          "tool": {
+            "latitude": 57.7089,
+            "longitude": 11.9746,
+            "elevation": 12,
+            "crs": "epsg:3006",
+            "eastings": 319200,
+            "northings": 6399800,
+            "rotation": 2.5,
+            "site_name": null,
+            "vertical_datum": "RH 2000"
+          },
+          "operation": {
+            "tool": "set_site",
+            "latitude": 57.7089,
+            "longitude": 11.9746,
+            "elevation": 12,
+            "crs": "EPSG:3006",
+            "eastings": 319200,
+            "northings": 6399800,
+            "rotation": 2.5,
+            "site_name": null,
+            "vertical_datum": "RH 2000"
+          }
+        }
+      ]
+    },
+    {
+      "name": "set_responsible_party",
+      "since": "1.0.0",
+      "effect": "project",
+      "ref": "none",
+      "server": true,
+      "summary": "Name the organisation that answers for the model, with its role.",
+      "description": "Set the model's responsible party: the organisation (company or authority) that answers for this model file, only as the person or the brief names it; never guess one, and never write a person's name. organization is its name; role its discipline in IFC's list: ARCHITECT, STRUCTURALENGINEER, MECHANICALENGINEER, ELECTRICALENGINEER, CIVILENGINEER, ENGINEER, CONSULTANT, COSTENGINEER, COMMISSIONINGENGINEER, PROJECTMANAGER, CONSTRUCTIONMANAGER, FIELDCONSTRUCTIONMANAGER, CONTRACTOR, SUBCONTRACTOR, SUPPLIER, MANUFACTURER, RESELLER, CLIENT, OWNER, BUILDINGOWNER, BUILDINGOPERATOR, FACILITIESMANAGER, USERDEFINED (MECHANICALENGINEER for heating, ventilation and plumbing), USERDEFINED with user_role the role's own name, or null when not given. designation is the short designation the project gives the party, such as A for the architect, and contact_role whom to contact there as a role, such as project lead; null when not given. Written in IFC as an IfcActor of the IfcOrganization with its IfcActorRole, assigned to the IfcProject. One call per model is enough: a second call changes the party.",
+      "operation": {
+        "type": "object",
+        "description": "user_role comes with role USERDEFINED and only then. contact_person, a person's name ('' removes it), comes only from the person's own form, never from an AI.",
+        "properties": {
+          "tool": {"const": "set_responsible_party"},
+          "organization": {"type": "string", "maxLength": 255, "pattern": "\\S"},
+          "role": {
+            "type": ["string", "null"],
+            "enum": [
+              "ARCHITECT",
+              "STRUCTURALENGINEER",
+              "MECHANICALENGINEER",
+              "ELECTRICALENGINEER",
+              "CIVILENGINEER",
+              "ENGINEER",
+              "CONSULTANT",
+              "COSTENGINEER",
+              "COMMISSIONINGENGINEER",
+              "PROJECTMANAGER",
+              "CONSTRUCTIONMANAGER",
+              "FIELDCONSTRUCTIONMANAGER",
+              "CONTRACTOR",
+              "SUBCONTRACTOR",
+              "SUPPLIER",
+              "MANUFACTURER",
+              "RESELLER",
+              "CLIENT",
+              "OWNER",
+              "BUILDINGOWNER",
+              "BUILDINGOPERATOR",
+              "FACILITIESMANAGER",
+              "USERDEFINED",
+              null
+            ],
+            "x-enum": "roles"
+          },
+          "user_role": {"type": "string", "maxLength": 255, "pattern": "\\S"},
+          "designation": {"type": "string", "maxLength": 255, "pattern": "\\S"},
+          "contact_role": {"type": "string", "maxLength": 255, "pattern": "\\S"},
+          "contact_person": {"type": "string", "maxLength": 255}
+        },
+        "required": ["tool", "organization", "role"],
+        "additionalProperties": false
+      },
+      "tool": {
+        "type": "object",
+        "properties": {
+          "organization": {"type": "string"},
+          "role": {
+            "type": ["string", "null"]
+          },
+          "user_role": {
+            "type": ["string", "null"]
+          },
+          "designation": {
+            "type": ["string", "null"]
+          },
+          "contact_role": {
+            "type": ["string", "null"]
+          }
+        }
+      },
+      "limits": ["party_text_length"],
+      "examples": [
+        {
+          "tool": {
+            "organization": "Example Architects",
+            "role": "architect",
+            "user_role": null,
+            "designation": "A",
+            "contact_role": "project lead"
+          },
+          "operation": {
+            "tool": "set_responsible_party",
+            "organization": "Example Architects",
+            "role": "ARCHITECT",
+            "designation": "A",
+            "contact_role": "project lead"
+          }
+        }
+      ]
+    }
+  ],
+  "tools": [
+    {
+      "name": "manage_changeset",
+      "summary": "List the open change set's steps, remove the last one, or clear it.",
+      "description": "The open change set: action list shows its steps, remove_last drops the last step, clear empties it.",
+      "tool": {
+        "type": "object",
+        "properties": {
+          "action": {"type": "string"}
+        }
+      }
+    }
+  ]
+}

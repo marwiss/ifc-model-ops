@@ -17,9 +17,16 @@ for every program that models through them: buttons and the mouse, code and AI, 
 
 ## Status
 
-The repository is new. The catalogue and the core move here from
-[Dataspatium](https://github.com/marwiss/Dataspatium), the browser client where they run today, when its modelling API is built.
-[Dataregium](https://github.com/marwiss/Dataregium), the OpenCDE server, uses the same core.
+The catalogue is here: `model-ops.json`, version 1.0.0, with the 16 operations of `dataspatium-tools/1` as
+[Dataspatium](https://github.com/marwiss/Dataspatium), the browser client, and [Dataregium](https://github.com/marwiss/Dataregium),
+the OpenCDE server, apply them today. Each operation has the schema of the operation in a change set, the schema of the AI tool's
+arguments beside it, the limits and value lists it is checked against, and examples made by running the client's own code.
+The core moves here next.
+
+Check the catalogue from the repository's root (Python 3.11 or later, standard library only):
+
+    python -I tools/check_catalogue.py
+    python -I -m unittest discover -s tests
 
 ## Licence
 
