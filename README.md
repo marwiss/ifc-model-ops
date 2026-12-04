@@ -31,6 +31,10 @@ for every program that models through them: buttons and the mouse, code and AI, 
 - **Derived GlobalIds:** a change set with an id (`ChangeSet(model, changeset_id=…)`) gives each new GlobalId from the id, the
   step and the GlobalId's number in the step, so that the preview, a replay and the server give an element the same GlobalId; one
   the model holds already is refused. The formula is in `conformance/README.md` and is proposed to Dataregium as its ADR 0036.
+- **What each step did in IFC** (1.3.0): `ChangeSet.step_log` holds one record per step, and one for the work after the steps
+  (step 0): the rooted classes it made (objects, types, relationships, property sets) and the resources (geometry, placements,
+  values), with counts, and the STEP ids of the elements it created, changed and deleted. A client shows it beside each step, so
+  that a person can see the model being written the standard's way.
 - **Next:** the AI tools, constants and the operation reference generated from the catalogue.
 
 Check the catalogue and the core from the repository's root (Python 3.11 or later; the tests that apply operations need

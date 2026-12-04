@@ -34,7 +34,7 @@ import sys
 import threading
 
 FORM = "dataspatium-tools/1"
-__version__ = "1.2.0"
+__version__ = "1.3.0"
 
 
 class ModelOpsError(Exception):
@@ -664,6 +664,8 @@ class _ChangeSet:
         self.derived = []  # [step, n, GlobalId] of each GlobalId derived, in order
         self.steps_done = 0  # the steps applied so far, so that a second apply numbers its steps on from the first
         self._after_steps = 0  # the GlobalIds derived for step 0, the work after the steps, over every apply
+        self.step_log = []  # what each step, and the work after the steps (step 0), did in IFC (step_record)
+        self._step_touched = set()  # the ids of the elements touched since the last step_mark
         self.m = model
         try:
             self.scale = float(ifcopenshell.util.unit.calculate_unit_scale(model) or 1.0)  # metres per file unit
@@ -758,6 +760,7 @@ class _ChangeSet:
         return rec
 
     def touch(self, e):
+        self._step_touched.add(e.id())
         if any(c["id"] == e.id() for c in self.created):
             return
         self.changed[e.id()] = self.record(e, self.container(e))
@@ -5061,8 +5064,10 @@ class _ChangeSet:
         previous = self.owner_settings()
         try:
             self.apply_all(ops)
+            mark = self.step_mark()
             with self.deriving(0):
                 self.finish()
+            self.step_log.append(self.step_record(mark, 0, None))
         finally:
             self.restore_owner_settings(previous)
         if self.owner is not None:
@@ -5077,6 +5082,7 @@ class _ChangeSet:
             fn = getattr(self, "op_" + str(name), None) if name else None
             if fn is None:
                 raise DataspatiumError("step %d: unknown operation %r" % (i + 1, name))
+            mark = self.step_mark()
             try:
                 with self.deriving(self.steps_done + 1):
                     fn(op)
@@ -5086,6 +5092,45 @@ class _ChangeSet:
             except Exception as exc:
                 raise DataspatiumError("step %d (%s): %s: %s" % (i + 1, name, type(exc).__name__, exc))
             self.steps_done += 1
+            self.step_log.append(self.step_record(mark, self.steps_done, name))
+
+    STEP_LOG_CLASSES = 40  # the most classes a step's record names; the rest are counted in "more"
+
+    def step_mark(self):
+        """Where the model and the change set's lists stand before a step, for step_record."""
+        self._step_touched = set()
+        return {"top": int(self.m.get_max_id() or 0), "created": len(self.created), "deleted": len(self.deleted)}
+
+    def made_since(self, top):
+        """The classes of the instances made after the STEP id `top` that the model still holds, guards left out, as two lists of
+        [class, count], the most made first: the rooted ones (IfcRoot: objects, types, relationships, property sets) and the
+        resources (geometry, placements, values, materials). IfcOpenShell never gives an id out twice while a model is open, so
+        these are what was made since."""
+        rooted, resources = {}, {}
+        for i in range(int(top) + 1, int(self.m.get_max_id() or 0) + 1):
+            try:
+                e = self.m.by_id(i)
+            except RuntimeError:  # made and removed again
+                continue
+            if not _ifc_is_guard(e):
+                counts = rooted if e.is_a("IfcRoot") else resources
+                counts[e.is_a()] = counts.get(e.is_a(), 0) + 1
+        order = lambda counts: sorted(([k, n] for k, n in counts.items()), key=lambda x: (-x[1], x[0]))  # noqa: E731
+        return order(rooted), order(resources)
+
+    def step_record(self, mark, step, tool):
+        """What a step did in IFC since its step_mark, so that a person can see that the model is written the standard's way:
+        {step, tool, made and resources: [[class, count]] of the rooted instances and the resources it made (at most
+        STEP_LOG_CLASSES classes each, the rest counted in `more`), instances: how many it made in all, created, changed and
+        deleted: the STEP ids of the elements it created, changed and deleted}. The work after the steps is step 0 with tool None."""
+        made, resources = self.made_since(mark["top"])
+        cap = self.STEP_LOG_CLASSES
+        created = [r["id"] for r in self.created[mark["created"]:]]
+        new = set(created)
+        return {"step": step, "tool": tool, "made": made[:cap], "resources": resources[:cap],
+                "more": sum(n for _, n in made[cap:] + resources[cap:]), "instances": sum(n for _, n in made + resources),
+                "created": created, "changed": sorted(i for i in self._step_touched if i not in new),
+                "deleted": [r["id"] for r in self.deleted[mark["deleted"]:]]}
 
     def deriving(self, step):
         """While the block runs, the GlobalIds made in this thread are derived for the step (derived_global_id), when the change

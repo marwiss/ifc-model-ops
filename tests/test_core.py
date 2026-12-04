@@ -243,5 +243,57 @@ class DerivedGlobalIdTest(unittest.TestCase):
                     core.ChangeSet(base_model(), changeset_id=bad)
 
 
+@unittest.skipUnless(HAS_IFCOPENSHELL, "needs IfcOpenShell")
+class StepLogTest(unittest.TestCase):
+    OPS = DerivedGlobalIdTest.OPS + [
+        {"tool": "set_properties", "ids": ["new-1"], "pset": "Pset_WallCommon", "properties": {"FireRating": "EI 60"}},
+        {"tool": "delete_elements", "ids": ["new-4"], "confirm": True}]
+
+    def test_what_each_step_did(self):
+        """One record per step and one for the work after the steps (step 0): the rooted classes and the resources it made, and
+        the elements it created, changed and deleted by STEP id."""
+        model = base_model()
+        cs = core.ChangeSet(model)
+        cs.apply(self.OPS[:-1])
+        wall_4 = cs.refs["new-4"].id()
+        cs.apply(self.OPS[-1:])
+        log = cs.step_log
+        self.assertEqual([(r["step"], r["tool"]) for r in log],
+                         [(1, "create_storeys_and_grid"), (2, "create_wall"), (3, "create_wall"), (4, "create_wall"), (5, "create_wall"),
+                          (6, "set_properties"), (0, None), (7, "delete_elements"), (0, None)])
+        wall = log[1]
+        made = dict(wall["made"])
+        self.assertEqual(made.get("IfcWall"), 1)
+        self.assertIn("IfcRelContainedInSpatialStructure", made, "the storey's first element")
+        self.assertIn("IfcExtrudedAreaSolid", dict(wall["resources"]))
+        self.assertNotIn("IfcCartesianPoint", made, "resources apart from the rooted")
+        self.assertEqual(wall["instances"], sum(made.values()) + sum(n for _, n in wall["resources"]))
+        self.assertEqual(wall["created"], [cs.refs["new-1"].id()])
+        self.assertEqual(wall["resources"], sorted(wall["resources"], key=lambda x: (-x[1], x[0])), "the most made first")
+        self.assertNotIn("IfcRelContainedInSpatialStructure", dict(log[2]["made"]), "the second wall goes into the same one")
+        props = log[5]
+        self.assertEqual(props["created"], [])
+        self.assertEqual(props["changed"], [cs.refs["new-1"].id()], "a wall the change set created, changed by a later step")
+        self.assertIn("IfcPropertySet", dict(props["made"]))
+        self.assertIn("IfcPropertySingleValue", dict(props["resources"]))
+        self.assertIn("IfcRelConnectsPathElements", dict(log[6]["made"]), "the joins are made after the steps")
+        gone = log[7]
+        self.assertEqual(gone["deleted"], [wall_4])
+        self.assertEqual(gone["made"], [])
+        self.assertFalse(any(_is_guard(e) for e in model), "no guard in a model that was not held")
+
+    def test_guard_not_counted(self):
+        """A guard made while the steps run is not among what a step made."""
+        model = base_model()
+        core._ifc_hold_ids(model, known=int(model.get_max_id()) + 50)
+        cs = core.ChangeSet(model)
+        cs.apply(self.OPS[:2])
+        self.assertTrue(all(c != "IfcDocumentReference" for r in cs.step_log for c, _ in r["made"]))
+
+
+def _is_guard(e):
+    return core._ifc_is_guard(e)
+
+
 if __name__ == "__main__":
     unittest.main()
