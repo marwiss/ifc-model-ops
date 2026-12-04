@@ -17,9 +17,9 @@ for every program that models through them: buttons and the mouse, code and AI, 
 
 ## Status
 
-- **The catalogue** is `model-ops.json`, version 1.2.0, with the 16 operations of `dataspatium-tools/1` as
+- **The catalogue** is `model-ops.json`, version 1.3.0, with the 16 operations of `dataspatium-tools/1` as
   [Dataspatium](https://github.com/marwiss/Dataspatium), the browser client, and [Dataregium](https://github.com/marwiss/Dataregium),
-  the OpenCDE server, applied them when it began, `set_material` since 1.1.0 and `remove_classification` since 1.2.0. Each operation has the schema of the operation in a change set, the schema of the AI tool's
+  the OpenCDE server, applied them when it began, `set_material` since 1.1.0, `remove_classification` since 1.2.0 and `set_classification`'s `parents` since 1.3.0. Each operation has the schema of the operation in a change set, the schema of the AI tool's
   arguments beside it, the limits and value lists it is checked against, and examples made by running the client's own code.
 - **The core** is `ifc_model_ops.py`: the change set (`ChangeSet`), the topology of the walls (`topology`) and the guard of the
   STEP ids, moved here from Dataspatium's `python/dataspatium.py`. It checks the catalogue's limits itself, so a client that skips
@@ -53,6 +53,10 @@ for every program that models through them: buttons and the mouse, code and AI, 
 - **The spatial structure kept whole** (1.6.1): a class goes on elements, types and the spatial structure (the site, the building,
   the storeys and the spaces, as Praxi wants), never on a resource such as a material, and `assign` gives the spatial structure
   neither a storey nor a material and a type no storey, so no step can contain a storey in a storey.
+- **A class in its hierarchy** (1.7.0, catalogue 1.3.0): `set_classification` takes `parents`, the classes above the class from the
+  top of the system down, and hangs the class under them (IfcClassificationReference.ReferencedSource), each parent found by its code
+  or made; taking a class off takes the classes above it that nothing else uses. IFC2X3 hangs references only under the system.
+  The facts name each class that hangs under another (`class_parents`).
 - **Next:** the AI tools, constants and the operation reference generated from the catalogue.
 
 Check the catalogue and the core from the repository's root (Python 3.11 or later; the tests that apply operations need

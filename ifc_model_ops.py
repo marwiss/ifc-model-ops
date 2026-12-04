@@ -34,7 +34,7 @@ import sys
 import threading
 
 FORM = "dataspatium-tools/1"
-__version__ = "1.6.1"
+__version__ = "1.7.0"
 
 
 class ModelOpsError(Exception):
@@ -722,6 +722,34 @@ class _ChangeSet:
         """Whether an entity is of the spatial structure or the project: a site, a building, a storey, a space, a zone or the context
         (IfcSpatialElement in IFC4 and later, IfcSpatialStructureElement in IFC2X3, IfcProject and IfcProjectLibrary)."""
         return any(e.is_a(c) for c in ("IfcSpatialElement", "IfcSpatialStructureElement", "IfcProject", "IfcContext"))
+
+    MAX_PARENTS = 16  # the most classes above a class that a step names; the core follows a hierarchy as deep
+
+    def class_parents(self, given):
+        """set_classification's parents checked: a list, from the top of the system down, of {code, name, uri}, each with a code or
+        a name, as (code, name, uri); none for null or an empty list."""
+        if given is None:
+            return []
+        if not isinstance(given, (list, tuple)):
+            raise DataspatiumError("parents is a list of {code, name, uri}, from the top of the system down, or null")
+        if len(given) > self.MAX_PARENTS:
+            raise DataspatiumError("at most %d parents" % self.MAX_PARENTS)
+        out = []
+        for i, p in enumerate(given):
+            if not isinstance(p, dict) or set(p) - {"code", "name", "uri"}:
+                raise DataspatiumError("parent %d is an object {code, name, uri}" % (i + 1))
+            code, name, uri = (str(p.get(k) or "").strip() or None for k in ("code", "name", "uri"))
+            if not code and not name:
+                raise DataspatiumError("parent %d needs a code or a name" % (i + 1))
+            out.append((code, name, uri))
+        return out
+
+    def drop_class(self, ref):
+        """A reference nothing uses any more removed, and the classes above it that nothing else uses after it."""
+        while ref is not None and ref.is_a("IfcClassificationReference") and not self.m.get_total_inverses(ref):
+            above = ref.ReferencedSource
+            self.m.remove(ref)
+            ref = above
 
     def classifiable(self, op):
         """The elements of op that a class may go on: objects and types (IfcObjectDefinition), the spatial structure too. Anything
@@ -1916,7 +1944,10 @@ class _ChangeSet:
         source and dictionary_uri), go on its IfcClassification as Edition, Source and Location (IFC4) or Specification (IFC4.3); a
         system of the same name with another edition or address is another IfcClassification. Nothing is fetched: the facts come from
         the call. IFC2X3 requires Source and Edition, so an empty label stands for one not given, and its IfcClassification is not
-        related to the project (IFC2X3 relates only references)."""
+        related to the project (IFC2X3 relates only references). With parents (1.7.0: the classes above it, from the top of the
+        system down, each {code, name, uri}) the class hangs in the system's hierarchy: each parent is the system's reference of its
+        code (of its name when it has none), found or made, under the one above it, and the class under the last; a reference found
+        elsewhere in the system is hung where the call says. IFC2X3 hangs references only under the system, which a note says."""
         import ifcopenshell.api.classification
         import ifcopenshell.guid
         system = str(op.get("system") or "").strip()
@@ -1944,6 +1975,10 @@ class _ChangeSet:
         code = str(op.get("code") or "").strip() or None
         uri = str(op.get("uri") or "").strip() or None
         code_attribute = "ItemReference" if self.m.schema == "IFC2X3" else "Identification"
+        parents = self.class_parents(op.get("parents"))
+        marks = [("code", c) if c else ("name", n) for c, n, _ in parents]
+        if len(set(marks)) != len(marks) or (("code", code) if code else ("name", name)) in marks:
+            raise DataspatiumError("each parent is another class: none may repeat another or the class itself")
 
         def system_of(ref):
             source = ref.ReferencedSource
@@ -1958,6 +1993,23 @@ class _ChangeSet:
                     and (code is not None or str(r.Name or "") == name)), None)
         if ref is None:
             ref = self.m.create_entity("IfcClassificationReference", Location=uri, Name=name, ReferencedSource=classification, **{code_attribute: code})
+        if parents and self.m.schema == "IFC2X3":
+            self.note_once("IFC2X3 hangs a class only under its system, so the classes above %s were left out" % (code or name))
+        elif parents:
+            above = classification
+            for p_code, p_name, p_uri in parents:
+                parent = next((r for r in self.m.by_type("IfcClassificationReference") if r != ref and system_of(r) == classification
+                               and ((getattr(r, code_attribute, None) or None) == p_code if p_code else (not getattr(r, code_attribute, None) and str(r.Name or "") == p_name))), None)
+                if parent is None:
+                    parent = self.m.create_entity("IfcClassificationReference", Location=p_uri, Name=p_name, ReferencedSource=above, **{code_attribute: p_code})
+                else:
+                    parent.ReferencedSource = above
+                    if p_name and not parent.Name:
+                        parent.Name = p_name
+                    if p_uri and not parent.Location:
+                        parent.Location = p_uri
+                above = parent
+            ref.ReferencedSource = above
         elements = self.classifiable(op)
         rel = next((r for r in self.m.by_type("IfcRelAssociatesClassification") if r.RelatingClassification == ref), None)
         if rel is None:
@@ -2012,8 +2064,7 @@ class _ChangeSet:
                 rel.RelatedObjects = [x for x in rel.RelatedObjects if x != e]
                 if not rel.RelatedObjects:
                     self.m.remove(rel)
-                    if not self.m.get_total_inverses(ref):
-                        self.m.remove(ref)
+                    self.drop_class(ref)
                 removed += 1
             self.touch(e)
         if not removed and not typed:
@@ -6200,6 +6251,16 @@ def facts(model, digits=3):
         key = " ".join(str(v) for v in (system.Name if system is not None else None, code) if v is not None)
         classification.setdefault(key, []).extend(label(o) for o in rel.RelatedObjects)
     classification = {k: sorted(v) for k, v in sorted(classification.items())}
+    # The hierarchy (1.7.0): each class that hangs under another, by system and code (its name without one), and the one above it.
+    class_parents = {}
+    for ref in model.by_type("IfcClassificationReference"):
+        above = getattr(ref, "ReferencedSource", None)
+        if above is not None and above.is_a("IfcClassificationReference"):
+            system = above
+            while system is not None and system.is_a("IfcClassificationReference"):
+                system = system.ReferencedSource
+            mark = lambda r: getattr(r, "Identification", None) or getattr(r, "ItemReference", None) or r.Name  # noqa: E731
+            class_parents[" ".join(str(v) for v in (system.Name if system is not None else None, mark(ref)) if v is not None)] = mark(above)
 
     def degrees(c):
         if not c:
@@ -6219,7 +6280,7 @@ def facts(model, digits=3):
                                "scale": num(c.Scale)})
     return {"schema": getattr(model, "schema_identifier", None) or model.schema, "counts": dict(sorted(counts.items())), "storeys": storeys, "grid": grid, "elements": elements,
             "types": types, "materials": materials, "spaces": spaces, "openings": openings, "classification": classification, "site": site,
-            "georeferencing": georeferencing}
+            "georeferencing": georeferencing, **({"class_parents": dict(sorted(class_parents.items()))} if class_parents else {})}
 
 
 # ---- the public names --------------------------------------------------------------------------------------------------------

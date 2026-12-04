@@ -1,5 +1,5 @@
 {
-  "catalogue": "1.2.0",
+  "catalogue": "1.3.0",
   "form": "dataspatium-tools/1",
   "ifcopenshell": {
     "tested": ["0.9.0.post1", "0.9.1"]
@@ -32,6 +32,12 @@
       "unit": "count",
       "applies": "both",
       "where": "ids of set_properties, set_classification, assign, transform_elements and delete_elements"
+    },
+    "max_parents": {
+      "value": 16,
+      "unit": "count",
+      "applies": "both",
+      "where": "set_classification: parents, the classes above the class"
     },
     "text_length": {
       "value": 200,
@@ -2193,7 +2199,7 @@
       "ref": "none",
       "server": true,
       "summary": "Classify elements with a class of a named classification system.",
-      "description": "Classify elements (ids or refs) with a class of the classification system the person names; never assume a system. The IFC class with its PredefinedType is the classification itself (choose it with search_ifc_class); this adds a system on top. system is that system's name, name the class name, code its code and uri its address (for a bSDD class its uri). Written as an IfcClassificationReference under the system's IfcClassification, shared only when the system, the code and the uri match. edition, source and dictionary_uri describe the system (its edition, its publisher and the dictionary's address) and are written on its IfcClassification; the same system with another edition or dictionary_uri is another IfcClassification. search_bsdd finds a class in a free bSDD dictionary: take its dictionary as system with its edition, source and dictionary_uri. Never invent a code or an edition; null when not known.",
+      "description": "Classify elements (ids or refs) with a class of the classification system the person names; never assume a system. The IFC class with its PredefinedType is the classification itself (choose it with search_ifc_class); this adds a system on top. system is that system's name, name the class name, code its code and uri its address (for a bSDD class its uri). Written as an IfcClassificationReference under the system's IfcClassification, shared only when the system, the code and the uri match. parents (since catalogue 1.3.0) are the classes above it, from the top of the system down, each {code, name, uri} with a code or a name: the class then hangs in the system's hierarchy, each parent the system's class of its code (of its name without one), found or made; null or left out hangs it under the system. Give parents only as the system or the person gives them. edition, source and dictionary_uri describe the system (its edition, its publisher and the dictionary's address) and are written on its IfcClassification; the same system with another edition or dictionary_uri is another IfcClassification. search_bsdd finds a class in a free bSDD dictionary: take its dictionary as system with its edition, source and dictionary_uri. Never invent a code or an edition; null when not known.",
       "operation": {
         "type": "object",
         "properties": {
@@ -2220,7 +2226,21 @@
           },
           "edition": {"type": "string", "maxLength": 200},
           "source": {"type": "string", "maxLength": 200},
-          "dictionary_uri": {"type": "string", "maxLength": 200}
+          "dictionary_uri": {"type": "string", "maxLength": 200},
+          "parents": {
+            "type": ["array", "null"],
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {"type": ["string", "null"], "maxLength": 200},
+                "name": {"type": ["string", "null"], "maxLength": 200},
+                "uri": {"type": ["string", "null"], "maxLength": 200}
+              },
+              "required": ["code", "name", "uri"],
+              "additionalProperties": false
+            },
+            "maxItems": 16
+          }
         },
         "required": ["tool", "ids", "system", "code", "name", "uri"],
         "additionalProperties": false
@@ -2250,10 +2270,21 @@
           },
           "dictionary_uri": {
             "type": ["string", "null"]
+          },
+          "parents": {
+            "type": ["array", "null"],
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {"type": ["string", "null"]},
+                "name": {"type": ["string", "null"]},
+                "uri": {"type": ["string", "null"]}
+              }
+            }
           }
         }
       },
-      "limits": ["max_ids", "text_length"],
+      "limits": ["max_ids", "max_parents", "text_length"],
       "examples": [
         {
           "tool": {
@@ -2276,6 +2307,31 @@
             "edition": "2024",
             "source": "Example publisher",
             "dictionary_uri": "https://example.org/classes"
+          }
+        },
+        {
+          "tool": {
+            "ids": ["new-5"],
+            "system": "Example system",
+            "name": "Load-bearing outer walls",
+            "code": "21.11",
+            "uri": null,
+            "edition": "2024",
+            "source": "Example publisher",
+            "dictionary_uri": "https://example.org/classes",
+            "parents": [{"code": "2", "name": "Building elements", "uri": null}, {"code": "21", "name": "Walls", "uri": null}]
+          },
+          "operation": {
+            "tool": "set_classification",
+            "ids": ["new-5"],
+            "system": "Example system",
+            "code": "21.11",
+            "name": "Load-bearing outer walls",
+            "uri": null,
+            "edition": "2024",
+            "source": "Example publisher",
+            "dictionary_uri": "https://example.org/classes",
+            "parents": [{"code": "2", "name": "Building elements", "uri": null}, {"code": "21", "name": "Walls", "uri": null}]
           }
         }
       ]

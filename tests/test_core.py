@@ -22,7 +22,7 @@ HAS_IFCOPENSHELL = importlib.util.find_spec("ifcopenshell") is not None
 CS = core._ChangeSet
 
 # The limits the core holds with a constant of its own, by the catalogue's name.
-CONSTANTS = {"max_ids": CS.MAX_IDS, "max_rooms": CS.MAX_ROOMS, "max_outline": CS.MAX_OUTLINE, "max_depth": CS.MAX_DEPTH,
+CONSTANTS = {"max_ids": CS.MAX_IDS, "max_parents": CS.MAX_PARENTS, "max_rooms": CS.MAX_ROOMS, "max_outline": CS.MAX_OUTLINE, "max_depth": CS.MAX_DEPTH,
              "curtain_max_height": CS.MAX_DEPTH, "max_layers_thickness": CS.MAX_LAYERS_THICKNESS, "min_wall_length": CS.MIN_WALL,
              "max_layers": CS.MAX_LAYERS, "max_risers": CS.MAX_RISERS, "curtain_max_bays": CS.MAX_BAYS,
              "curtain_max_rows": CS.MAX_ROWS, "curtain_max_panels": CS.MAX_PANELS}
@@ -525,6 +525,38 @@ class RemoveClassificationTest(unittest.TestCase):
         self.assertEqual(self.classes(model, cs, "new-1"), [("System A", "21", "Outer walls")])
         cs.apply([self.rm(["new-1"], "System A", code="21")])
         self.assertEqual(self.classes(model, cs, "new-1"), [])
+
+    def test_hierarchy(self):
+        """parents (1.7.0) hang a class in its system's hierarchy, a parent found by its code or made, and one found under the
+        system is hung where the call says; taking the class off takes the classes above it that nothing else uses."""
+        model = base_model()
+        cs = core.ChangeSet(model)
+        cs.apply(self.BASE + [self.cls(["new-3"], "System A", "21", "Walls")])
+        top, walls = {"code": "2", "name": "Building elements", "uri": None}, {"code": "21", "name": "Walls", "uri": None}
+        step = dict(self.cls(["new-2"], "System A", "21.11", "Bearing outer walls"), parents=[top, walls])
+        cs.apply([step, dict(self.cls(["new-3"], "System A", "21.12", "Other outer walls"), parents=[top, walls])])
+        refs = {r.Identification: r for r in model.by_type("IfcClassificationReference")}
+        self.assertEqual(sorted(refs), ["2", "21", "21.11", "21.12"], "the class 21 found, not made again")
+        self.assertEqual(refs["21.11"].ReferencedSource, refs["21"])
+        self.assertEqual(refs["21.12"].ReferencedSource, refs["21"])
+        self.assertEqual(refs["21"].ReferencedSource, refs["2"], "the class found under the system is hung under its parent")
+        self.assertTrue(refs["2"].ReferencedSource.is_a("IfcClassification"))
+        self.assertEqual(refs["2"].Name, "Building elements")
+        self.assertEqual(core.facts(model)["class_parents"],
+                         {"System A 21": "2", "System A 21.11": "21", "System A 21.12": "21"})
+        cs.apply([self.rm(["new-2"], "System A", code="21.11")])
+        self.assertEqual(sorted(r.Identification for r in model.by_type("IfcClassificationReference")), ["2", "21", "21.12"], "21 still holds 21.12")
+        cs.apply([self.rm(["new-3"], "System A", code="21.12"), self.rm(["new-3"], "System A", code="21")])
+        self.assertEqual([r.Identification for r in model.by_type("IfcClassificationReference")], [], "the classes above went with the last")
+        self.assertEqual(cs.findings()[1], 0, cs.findings()[0][:5])
+        for bad, words in ((dict(step, parents=[top, top]), "none may repeat"), (dict(step, parents=[{"code": "21.11", "name": None, "uri": None}]), "none may repeat"),
+                           (dict(step, parents=[{"code": None, "name": None, "uri": None}]), "parent 1 needs a code or a name"),
+                           (dict(step, parents="2"), "parents is a list"), (dict(step, parents=[top] * 17), "at most 16 parents"),
+                           (dict(step, parents=[{"code": "2", "label": "x"}]), "parent 1 is an object")):
+            with self.subTest(words):
+                with self.assertRaises(core.ModelOpsError) as caught:
+                    cs.apply([bad])
+                self.assertIn(words, str(caught.exception))
 
     def test_spatial_structure(self):
         """The site, the building and a storey take classes, as Praxi wants; a material does not, and neither does assign put the
