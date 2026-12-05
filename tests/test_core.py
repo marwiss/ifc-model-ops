@@ -957,6 +957,110 @@ class CopyTurnMirrorTest(unittest.TestCase):
         self.assertIn("holds", str(caught.exception))
 
 
+@unittest.skipUnless(HAS_IFCOPENSHELL, "IfcOpenShell is not installed")
+class FillTypeTest(unittest.TestCase):
+    """edit_fill_type (1.12.0): a door's and a window's lining and panels."""
+
+    @staticmethod
+    def house(schema="IFC4X3_ADD2"):
+        """A wall 0.3 m thick (new-2) with a door type D1 (new-1), one door at the wall's left face and one at its right, and a window
+        type F1 (new-5) with one window."""
+        model = base_model(schema)
+        cs = core.ChangeSet(model)
+        cs.apply([{"tool": "create_storeys_and_grid", "storeys": [{"name": "Plan 1", "elevation": 0}], "grid": None},
+                  {"tool": "define_type", "kind": "door", "name": "D1", "layers": None, "operation": "SINGLE_SWING_LEFT", "width": 1, "height": 2.1, "lining_depth": 0.08},
+                  {"tool": "create_wall", "storey": "Plan 1", "start": [0, 0], "end": [8, 0], "thickness": 0.3, "height": 3, "name": "W1"},
+                  {"tool": "create_opening", "wall_id": "new-2", "offset": 1, "width": 1, "height": 2.1, "sill": 0, "fill": "door", "type": "new-1", "name": "Left"},
+                  {"tool": "create_opening", "wall_id": "new-2", "offset": 3, "width": 1, "height": 2.1, "sill": 0, "fill": "door", "type": "new-1", "side": "right", "name": "Right"},
+                  {"tool": "define_type", "kind": "window", "name": "F1", "layers": None, "partitioning": "SINGLE_PANEL", "width": 1.2, "height": 1.2, "lining_depth": 0.1},
+                  {"tool": "create_opening", "wall_id": "new-2", "offset": 5, "width": 1.2, "height": 1.2, "sill": 0.9, "fill": "window", "type": "new-5", "name": "Window"}])
+        return model, cs
+
+    @staticmethod
+    def y_of(cs, e):
+        """The door's or window's y in its opening's placement, in metres."""
+        return round(float(e.ObjectPlacement.RelativePlacement.Location.Coordinates[1]) * cs.scale, 6)
+
+    def test_door(self):
+        import ifcopenshell.util.element as el
+        model, cs = self.house()
+        t = model.by_type("IfcDoorType")[0]
+        guid, body = t.GlobalId, [r for r in t.RepresentationMaps if r.MappedRepresentation.RepresentationIdentifier == "Body"][0]
+        doors = {d.Name: d for d in model.by_type("IfcDoor")}
+        self.assertEqual((self.y_of(cs, doors["Left"]), self.y_of(cs, doors["Right"])), (0.07, -0.07), "flush with the faces: 0.15 - 0.08")
+        facts = cs.fill_type_facts(t)
+        self.assertEqual((facts["kind"], facts["operation"], facts["occurrences"]), ("door", "SINGLE_SWING_LEFT", 2))
+        self.assertAlmostEqual(facts["lining_depth"], 0.08)
+        self.assertAlmostEqual(facts["lining_thickness"], CS.LINING)
+        self.assertAlmostEqual(facts["frame_depth"], CS.PANEL)
+        cs = core.ChangeSet(model)
+        cs.apply([{"tool": "edit_fill_type", "type": guid, "operation": "DOUBLE_DOOR_SINGLE_SWING", "lining_depth": 0.12, "lining_thickness": 0.06, "frame_depth": 0.05}])
+        t = model.by_guid(guid)
+        self.assertEqual(t.OperationType, "DOUBLE_DOOR_SINGLE_SWING")
+        maps = [r for r in t.RepresentationMaps if r.MappedRepresentation.RepresentationIdentifier == "Body"]
+        self.assertEqual(maps, [body], "the same Body map, which the doors map")
+        lining = el.get_pset(t, "Pset_DoorLiningProperties")
+        self.assertAlmostEqual(lining["LiningDepth"], 0.12)
+        self.assertAlmostEqual(lining["LiningThickness"], 0.06)
+        self.assertEqual(len([p for p in (t.HasPropertySets or ()) if p.Name == "Pset_DoorLiningProperties"]), 1, "one lining set, not two")
+        facts = cs.fill_type_facts(t)
+        self.assertAlmostEqual(facts["frame_depth"], 0.05)
+        self.assertEqual((facts["width"], facts["height"]), (1.0, 2.1))
+        doors = {d.Name: d for d in model.by_type("IfcDoor")}
+        self.assertEqual((self.y_of(cs, doors["Left"]), self.y_of(cs, doors["Right"])), (0.03, -0.03), "still flush with the faces: 0.15 - 0.12")
+        self.assertEqual(len(doors), 2)
+        self.assertTrue(any("follow" in n for n in cs.notes), cs.notes)
+        self.assertEqual(cs.findings()[1], 0, cs.findings()[0][:5])
+        # Only what is given changes.
+        cs.apply([{"tool": "edit_fill_type", "type": guid, "lining_thickness": 0.04}])
+        facts = cs.fill_type_facts(model.by_guid(guid))
+        self.assertEqual(facts["operation"], "DOUBLE_DOOR_SINGLE_SWING")
+        self.assertAlmostEqual(facts["lining_depth"], 0.12)
+        self.assertAlmostEqual(facts["lining_thickness"], 0.04)
+
+    def test_window_ifc4(self):
+        model, cs = self.house("IFC4")
+        t = model.by_type("IfcWindowType")[0]
+        cs = core.ChangeSet(model)
+        cs.apply([{"tool": "edit_fill_type", "type": t.GlobalId, "partitioning": "DOUBLE_PANEL_VERTICAL", "lining_depth": 0.15}])
+        self.assertEqual(t.PartitioningType, "DOUBLE_PANEL_VERTICAL")
+        linings = [p for p in t.HasPropertySets if p.is_a("IfcWindowLiningProperties")]
+        self.assertEqual(len(linings), 1, "the definition written anew")
+        self.assertEqual(len(model.by_type("IfcWindowLiningProperties")), 1, "the old one removed")
+        self.assertAlmostEqual(float(linings[0].LiningDepth), 0.15)
+        self.assertAlmostEqual(float(linings[0].FirstMullionOffset), 0.5, msg="the mullion in the middle")
+        self.assertEqual(self.y_of(cs, model.by_type("IfcWindow")[0]), 0.0, "flush: 0.15 - 0.15")
+        self.assertEqual(cs.findings()[1], 0, cs.findings()[0][:5])
+
+    def test_refused(self):
+        model, cs = self.house()
+        door, window = model.by_type("IfcDoorType")[0], model.by_type("IfcWindowType")[0]
+        cases = [({"type": door.GlobalId, "partitioning": "SINGLE_PANEL"}, "takes operation"),
+                 ({"type": window.GlobalId, "operation": "SINGLE_SWING_LEFT"}, "takes partitioning"),
+                 ({"type": door.GlobalId}, "nothing to change"),
+                 ({"type": door.GlobalId, "lining_depth": 0.1, "width": 1.2, "height": 2.1}, "its size from"),
+                 ({"type": door.GlobalId, "frame_depth": 0.2, "lining_depth": 0.1}, "frame_depth"),
+                 ({"type": door.GlobalId, "lining_thickness": 0.6}, "lining_thickness"),
+                 ({"type": model.by_type("IfcWall")[0].GlobalId, "lining_depth": 0.1}, "door or window type")]
+        for args, words in cases:
+            with self.assertRaises(core.ModelOpsError, msg=str(args)) as caught:
+                core.ChangeSet(model).apply([dict(args, tool="edit_fill_type")])
+            self.assertIn(words, str(caught.exception))
+
+    def test_type_without_doors(self):
+        """A type defined in another change set without occurrences takes its size from width and height."""
+        model, cs = self.house()
+        cs = core.ChangeSet(model)
+        cs.apply([{"tool": "define_type", "kind": "door", "name": "D2", "layers": None, "operation": "SINGLE_SWING_RIGHT", "width": 0.9, "height": 2.1}])
+        guid = cs.refs["new-1"].GlobalId
+        with self.assertRaises(core.ModelOpsError) as caught:
+            core.ChangeSet(model).apply([{"tool": "edit_fill_type", "type": guid, "lining_depth": 0.1}])
+        self.assertIn("give width and height", str(caught.exception))
+        cs = core.ChangeSet(model)
+        cs.apply([{"tool": "edit_fill_type", "type": guid, "lining_depth": 0.1, "width": 0.9, "height": 2.1}])
+        self.assertAlmostEqual(cs.fill_type_facts(model.by_guid(guid))["lining_depth"], 0.1)
+
+
 def _is_guard(e):
     return core._ifc_is_guard(e)
 

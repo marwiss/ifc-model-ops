@@ -1,5 +1,5 @@
 {
-  "catalogue": "1.7.0",
+  "catalogue": "1.8.0",
   "form": "dataspatium-tools/1",
   "ifcopenshell": {
     "tested": ["0.9.0.post1", "0.9.1"]
@@ -3598,6 +3598,52 @@
         {
           "tool": {"library": "Huset", "type": "YV-02"},
           "operation": {"tool": "lift_type", "library": "Huset", "type": "YV-02"}
+        }
+      ]
+    },
+    {
+      "name": "edit_fill_type",
+      "since": "1.12.0",
+      "effect": "change",
+      "ref": "none",
+      "server": true,
+      "summary": "Change a door or window type's lining and panels.",
+      "description": "Change a door or window type (type, an id or ref) in place, keeping its GlobalId: a door's operation (OperationType) or a window's partitioning (PartitioningType), the lining's depth and thickness (lining_depth, lining_thickness, metres) and the depth of its panels or frames (frame_depth, metres, no more than the lining's depth); what is not given stays as the type has it. The type's geometry is made anew in its Body representation map, so all its doors or windows change with it, its lining and panel properties are written anew, and the doors and windows stay flush with the face of their wall. width and height (metres) only for a type without doors or windows whose size the change set does not know; a door's or window's size is changed with edit_element on it.",
+      "operation": {
+        "type": "object",
+        "properties": {
+          "tool": {"const": "edit_fill_type"},
+          "type": {"type": ["integer", "string"], "minimum": 1, "pattern": "^([0-9A-Za-z_$]{22}|new-[1-9][0-9]*)$"},
+          "operation": {"type": "string", "enum": ["SINGLE_SWING_LEFT", "SINGLE_SWING_RIGHT", "DOUBLE_SWING_LEFT", "DOUBLE_SWING_RIGHT", "DOUBLE_DOOR_SINGLE_SWING", "DOUBLE_DOOR_DOUBLE_SWING", "SLIDING_TO_LEFT", "SLIDING_TO_RIGHT", "DOUBLE_DOOR_SLIDING"], "x-enum": "door_operations"},
+          "partitioning": {"type": "string", "enum": ["SINGLE_PANEL", "DOUBLE_PANEL_VERTICAL", "DOUBLE_PANEL_HORIZONTAL", "TRIPLE_PANEL_VERTICAL", "TRIPLE_PANEL_HORIZONTAL", "TRIPLE_PANEL_BOTTOM", "TRIPLE_PANEL_TOP", "TRIPLE_PANEL_LEFT", "TRIPLE_PANEL_RIGHT"], "x-enum": "window_partitions"},
+          "lining_depth": {"type": "number", "minimum": 0.05, "maximum": 2},
+          "lining_thickness": {"type": "number", "minimum": 0.01, "maximum": 0.5},
+          "frame_depth": {"type": "number", "minimum": 0.01, "maximum": 0.5},
+          "width": {"type": "number", "minimum": 0.3, "maximum": 20},
+          "height": {"type": "number", "minimum": 0.3, "maximum": 20}
+        },
+        "required": ["tool", "type"],
+        "additionalProperties": false,
+        "minProperties": 3
+      },
+      "tool": {
+        "type": "object",
+        "properties": {
+          "type": {"type": ["integer", "string"]},
+          "operation": {"type": ["string", "null"]},
+          "partitioning": {"type": ["string", "null"]},
+          "lining_depth": {"type": ["number", "null"]},
+          "lining_thickness": {"type": ["number", "null"]},
+          "frame_depth": {"type": ["number", "null"]},
+          "width": {"type": ["number", "null"]},
+          "height": {"type": ["number", "null"]}
+        }
+      },
+      "limits": [],
+      "examples": [
+        {
+          "tool": {"type": "new-2", "operation": "DOUBLE_DOOR_SINGLE_SWING", "lining_depth": 0.12, "lining_thickness": 0.06, "frame_depth": 0.05, "partitioning": null, "width": null, "height": null},
+          "operation": {"tool": "edit_fill_type", "type": "new-2", "operation": "DOUBLE_DOOR_SINGLE_SWING", "lining_depth": 0.12, "lining_thickness": 0.06, "frame_depth": 0.05}
         }
       ]
     }

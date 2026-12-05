@@ -35,7 +35,7 @@ import sys
 import threading
 
 FORM = "dataspatium-tools/1"
-__version__ = "1.11.0"
+__version__ = "1.12.0"
 
 
 class ModelOpsError(Exception):
@@ -694,6 +694,14 @@ class _ChangeSet:
             a type of another model, opened like a library, copied into this model, a library of types, keeping its GlobalId and
             declared to its IfcProjectLibrary (made, named as the project, when it has none), without an origin
             (op_lift_type, project_library).
+
+    Since 1.12.0 (catalogue 1.8.0; a door's and a window's lining and panels), one new operation:
+
+        edit_fill_type {type, operation, partitioning, lining_depth, lining_thickness, frame_depth, width, height}
+            a door or window type's operation or partitioning, its lining's depth and thickness and its panels' or frames' depth
+            changed in place, keeping its GlobalId: the geometry made anew in the type's Body map, which its doors and windows map,
+            the lining and panel properties written anew, and the doors and windows kept flush with their wall's face
+            (op_edit_fill_type, fill_type_facts); define_type's door and window geometry takes lining_thickness and frame_depth too.
     """
 
     CREATES = ("create_wall", "create_slab", "create_roof", "create_opening", "create_spaces", "define_type", "create_element", "append_type", "copy_elements", "lift_type")
@@ -4164,9 +4172,31 @@ class _ChangeSet:
         return w, h, d
 
     def type_geometry(self, t, rep, width, height):
-        """The type's geometry as its representation map, which its occurrences map; the size for create_opening."""
-        t.RepresentationMaps = list(t.RepresentationMaps or ()) + [self.m.createIfcRepresentationMap(self.axis3(0, 0, 0), rep)]
+        """The type's geometry as its representation map, which its occurrences map; the size for create_opening. A type that has a
+        Body map already keeps it, with the new representation in it, so that the occurrences' mapped items show the new shape; the
+        old representation is removed with what nothing else uses."""
+        old = next((r for r in (t.RepresentationMaps or ()) if (r.MappedRepresentation.RepresentationIdentifier or "") == "Body"), None)
+        if old is None:
+            t.RepresentationMaps = list(t.RepresentationMaps or ()) + [self.m.createIfcRepresentationMap(self.axis3(0, 0, 0), rep)]
+        else:
+            import ifcopenshell.util.element
+            was = old.MappedRepresentation
+            old.MappedRepresentation = rep
+            ifcopenshell.util.element.remove_deep2(self.m, was)
         self.fill_sizes[t.id()] = (width, height)
+
+    LINING_MAX = 0.5  # metres: the thickest lining and the deepest panel or frame edit_fill_type and define_type take
+
+    def fill_parts(self, op, width, depth):
+        """(lining thickness, panel or frame depth) in metres: the op's lining_thickness and frame_depth, else LINING and PANEL; the
+        lining thinner than half the width, the frame no deeper than the lining."""
+        lt = _cs_num(op, "lining_thickness", self.LINING, positive=True)
+        fd = _cs_num(op, "frame_depth", self.PANEL, positive=True)
+        if not 0.01 <= lt <= self.LINING_MAX or lt >= width / 2.0:
+            raise DataspatiumError("lining_thickness must be 0.01 to %g m and less than half the width (%g m)" % (self.LINING_MAX, width / 2.0))
+        if not 0.01 <= fd <= self.LINING_MAX or fd > depth + 1e-9:
+            raise DataspatiumError("frame_depth must be 0.01 to %g m and no more than the lining's depth (%g m)" % (self.LINING_MAX, depth))
+        return lt, fd
 
     def door_geometry(self, t, op):
         """A door type's OperationType (one of DOOR_OPERATIONS), its lining and panel properties and IfcOpenShell's door geometry in
@@ -4185,21 +4215,22 @@ class _ChangeSet:
             t.Sizeable = False
         t.ParameterTakesPrecedence = False  # the geometry, not the properties, is the door
         w, h, d = self.fill_size(op, 0.9, 2.1)
+        lt, fd = self.fill_parts(op, w, d)
         u = self.u
-        panel_y = d - self.PANEL
+        panel_y = d - fd
         rep = ifcopenshell.api.geometry.add_door_representation(
             self.m, context=self.body(), overall_height=u(h), overall_width=u(w), operation_type=operation, unit_scale=self.scale,
-            lining_properties={"LiningDepth": u(d), "LiningThickness": u(self.LINING), "LiningOffset": 0.0, "LiningToPanelOffsetX": u(self.PANEL_X),
+            lining_properties={"LiningDepth": u(d), "LiningThickness": u(lt), "LiningOffset": 0.0, "LiningToPanelOffsetX": u(self.PANEL_X),
                                "LiningToPanelOffsetY": u(panel_y), "TransomThickness": 0.0, "CasingThickness": 0.0, "ThresholdDepth": u(d),
                                "ThresholdThickness": u(self.THRESHOLD), "ThresholdOffset": 0.0},
-            panel_properties={"PanelDepth": u(self.PANEL), "FrameDepth": u(self.PANEL), "FrameThickness": u(self.PANEL)})
+            panel_properties={"PanelDepth": u(fd), "FrameDepth": u(fd), "FrameThickness": u(fd)})
         how = "SLIDING" if "SLIDING" in operation else "DOUBLE_ACTING" if "DOUBLE_SWING" in operation else "SWINGING"
         panels = [("LEFT", 0.5), ("RIGHT", 0.5)] if "DOUBLE_DOOR" in operation else [("MIDDLE", 1.0)]
-        lining = self.lining_properties(t, "IfcDoorLiningProperties", "Lining", LiningDepth=u(d), LiningThickness=u(self.LINING), ThresholdDepth=u(d),
+        lining = self.lining_properties(t, "IfcDoorLiningProperties", "Lining", LiningDepth=u(d), LiningThickness=u(lt), ThresholdDepth=u(d),
                                         ThresholdThickness=u(self.THRESHOLD), LiningOffset=0.0, ThresholdOffset=0.0,
                                         LiningToPanelOffsetX=u(self.PANEL_X), LiningToPanelOffsetY=u(panel_y))
         # One standard set holds one panel, so a door of two panels gets none in IFC4.3; the geometry has both.
-        leaves = [self.lining_properties(t, "IfcDoorPanelProperties", "Panel %d" % (i + 1), PanelDepth=u(self.PANEL), PanelOperation=how,
+        leaves = [self.lining_properties(t, "IfcDoorPanelProperties", "Panel %d" % (i + 1), PanelDepth=u(fd), PanelOperation=how,
                                          PanelWidth=share, PanelPosition=where) for i, (where, share) in enumerate(panels) if self.m.schema != "IFC4X3" or len(panels) == 1]
         t.HasPropertySets = list(t.HasPropertySets or ()) + [x for x in [lining] + leaves if x is not None]
         self.type_geometry(t, rep, w, h)
@@ -4221,27 +4252,130 @@ class _ChangeSet:
             t.Sizeable = False
         t.ParameterTakesPrecedence = False
         w, h, d = self.fill_size(op, 1.2, 1.2)
+        lt, fd = self.fill_parts(op, w, d)
         u = self.u
         panels, cols, rows = self.WINDOW_PARTITIONS[part]
-        lining = {"LiningDepth": u(d), "LiningThickness": u(self.LINING), "LiningOffset": 0.0, "LiningToPanelOffsetX": u(self.PANEL_X),
-                  "LiningToPanelOffsetY": 0.0, "MullionThickness": u(self.LINING), "TransomThickness": u(self.LINING),
+        lining = {"LiningDepth": u(d), "LiningThickness": u(lt), "LiningOffset": 0.0, "LiningToPanelOffsetX": u(self.PANEL_X),
+                  "LiningToPanelOffsetY": 0.0, "MullionThickness": u(lt), "TransomThickness": u(lt),
                   "FirstMullionOffset": u(w / cols), "SecondMullionOffset": u(2.0 * w / 3.0), "FirstTransomOffset": u(h / rows), "SecondTransomOffset": u(2.0 * h / 3.0)}
         rep = ifcopenshell.api.geometry.add_window_representation(
             self.m, context=self.body(), overall_height=u(h), overall_width=u(w), partition_type=part, unit_scale=self.scale, lining_properties=lining,
-            panel_properties=[{"FrameDepth": u(self.PANEL), "FrameThickness": u(self.PANEL)} for _ in range(panels)])
+            panel_properties=[{"FrameDepth": u(fd), "FrameThickness": u(fd)} for _ in range(panels)])
         # The lining properties give the mullions' and transoms' offsets as shares of the width and the height.
         extra = {}
         if cols > 1:
-            extra.update(MullionThickness=u(self.LINING), FirstMullionOffset=1.0 / cols, SecondMullionOffset=2.0 / 3.0 if cols == 3 else None)
+            extra.update(MullionThickness=u(lt), FirstMullionOffset=1.0 / cols, SecondMullionOffset=2.0 / 3.0 if cols == 3 else None)
         if rows > 1:
-            extra.update(TransomThickness=u(self.LINING), FirstTransomOffset=1.0 / rows, SecondTransomOffset=2.0 / 3.0 if rows == 3 else None)
-        props = self.lining_properties(t, "IfcWindowLiningProperties", "Lining", LiningDepth=u(d), LiningThickness=u(self.LINING), LiningOffset=0.0,
-                                       LiningToPanelOffsetX=u(self.PANEL_X), LiningToPanelOffsetY=u(d - self.PANEL), **extra)
+            extra.update(TransomThickness=u(lt), FirstTransomOffset=1.0 / rows, SecondTransomOffset=2.0 / 3.0 if rows == 3 else None)
+        props = self.lining_properties(t, "IfcWindowLiningProperties", "Lining", LiningDepth=u(d), LiningThickness=u(lt), LiningOffset=0.0,
+                                       LiningToPanelOffsetX=u(self.PANEL_X), LiningToPanelOffsetY=u(d - fd), **extra)
         if props is not None:
             t.HasPropertySets = list(t.HasPropertySets or ()) + [props]
         self.type_geometry(t, rep, w, h)
 
     FILL_TYPES = {"IfcDoorType": "door", "IfcDoorStyle": "door", "IfcWindowType": "window", "IfcWindowStyle": "window"}
+    # The lining and panel properties of a door or window type: the definitions (IFC2X3, IFC4) and the standard sets (IFC4.3).
+    FILL_DEFINITIONS = ("IfcDoorLiningProperties", "IfcDoorPanelProperties", "IfcWindowLiningProperties", "IfcWindowPanelProperties")
+    FILL_SETS = ("Pset_DoorLiningProperties", "Pset_DoorPanelProperties", "Pset_WindowLiningProperties", "Pset_WindowPanelProperties")
+
+    def fill_lining(self, t, kind):
+        """A door or window type's lining as it states it: {depth, thickness, frame_depth} in metres, each None when not stated; the
+        frame's depth is the lining's depth less the panel's offset in it (LiningToPanelOffsetY), as define_type writes it."""
+        import ifcopenshell.util.element as el
+        lining = next((p for p in (getattr(t, "HasPropertySets", None) or ()) if p.is_a() in ("IfcDoorLiningProperties", "IfcWindowLiningProperties")), None)
+        if lining is not None:
+            values = {k: getattr(lining, k, None) for k in ("LiningDepth", "LiningThickness", "LiningToPanelOffsetY")}
+        else:
+            values = el.get_pset(t, "Pset_DoorLiningProperties" if kind == "door" else "Pset_WindowLiningProperties") or {}
+        num = lambda v: float(v) * self.scale if isinstance(v, (int, float)) and not isinstance(v, bool) else None  # noqa: E731
+        depth, thick, offset = num(values.get("LiningDepth")), num(values.get("LiningThickness")), num(values.get("LiningToPanelOffsetY"))
+        frame = round(depth - offset, 9) if depth is not None and offset is not None and depth - offset > 1e-9 else None
+        return {"depth": depth, "thickness": thick, "frame_depth": frame}
+
+    def fill_type_facts(self, t):
+        """What edit_fill_type reads of a door or window type, in metres: {kind, operation or partitioning, width, height (None when
+        neither this change set nor an occurrence gives them), lining_depth, lining_thickness, frame_depth, occurrences}; None for any
+        other entity. A client shows it as the door's or window's lining and panels."""
+        kind = self.FILL_TYPES.get(t.is_a())
+        if kind is None:
+            return None
+        occ = [o for rel in (getattr(t, "Types", None) or getattr(t, "ObjectTypeOf", None) or ()) for o in (rel.RelatedObjects or ())]
+        size = self.fill_sizes.get(t.id()) or next(((float(o.OverallWidth) * self.scale, float(o.OverallHeight) * self.scale) for o in occ
+                                                     if getattr(o, "OverallWidth", None) and getattr(o, "OverallHeight", None)), None)
+        lining = self.fill_lining(t, kind)
+        attribute = "OperationType" if kind == "door" or self.m.schema == "IFC2X3" else "PartitioningType"
+        out = {"kind": kind, "width": size[0] if size else None, "height": size[1] if size else None,
+               "lining_depth": lining["depth"], "lining_thickness": lining["thickness"], "frame_depth": lining["frame_depth"], "occurrences": len(occ)}
+        out["operation" if kind == "door" else "partitioning"] = str(getattr(t, attribute, None) or "") or None
+        return out
+
+    def op_edit_fill_type(self, op):
+        """A door or window type's lining and panels changed in place, keeping its GlobalId: a door's operation (OperationType) or a
+        window's partitioning (PartitioningType; OperationType in IFC2X3), the lining's depth and thickness and the panels' or
+        frames' depth, each kept as the type states it when not given (else define_type's). The type's geometry is made anew in its
+        Body map, which its doors or windows map, and its lining and panel properties are written anew; the doors and windows of the
+        type stay flush with the face of the wall they stand at, so a deeper lining reaches further into the wall. width and height
+        are only for a type without doors or windows whose size this change set does not know; otherwise they come from them."""
+        t = self.entity(op.get("type"))
+        facts = self.fill_type_facts(t)
+        if facts is None:
+            raise DataspatiumError("type must name a door or window type (IfcDoorType, IfcWindowType), not the %s %r" % (t.is_a(), _ifc_text(getattr(t, "Name", None))))
+        kind = facts["kind"]
+        other = "partitioning" if kind == "door" else "operation"
+        if op.get(other) is not None:
+            raise DataspatiumError("a %s type takes %s, not %s" % (kind, "operation" if kind == "door" else "partitioning", other))
+        keys = ("operation" if kind == "door" else "partitioning", "lining_depth", "lining_thickness", "frame_depth")
+        if not any(op.get(k) is not None for k in keys):
+            raise DataspatiumError("nothing to change: give %s" % ", ".join(keys))
+        if op.get("width") is not None or op.get("height") is not None:
+            if facts["occurrences"] or facts["width"] is not None:
+                raise DataspatiumError("type %r has its size from %s; change a door's or window's size with edit_element on its opening, and leave width and height null"
+                                       % (_ifc_text(t.Name), "its %ss" % kind if facts["occurrences"] else "this change set"))
+        elif facts["width"] is None:
+            raise DataspatiumError("type %r has no %s in the model to take its size from; give width and height" % (_ifc_text(t.Name), kind))
+        given = {k: op.get(k) for k in keys + ("width", "height")}
+        merged = {"width": facts["width"], "height": facts["height"], keys[0]: facts.get(keys[0]),
+                  "lining_depth": facts["lining_depth"], "lining_thickness": facts["lining_thickness"], "frame_depth": facts["frame_depth"]}
+        merged.update({k: v for k, v in given.items() if v is not None})
+        merged = {k: v for k, v in merged.items() if v is not None}
+        old_depth = facts["lining_depth"] or 0.0
+        # The old lining and panel properties go; the geometry functions write them anew.
+        import ifcopenshell.api.pset
+        import ifcopenshell.util.element as el
+        defs = [p for p in (getattr(t, "HasPropertySets", None) or ()) if p.is_a() in self.FILL_DEFINITIONS]
+        if defs:
+            t.HasPropertySets = [p for p in t.HasPropertySets if p not in defs] or None
+            for p in defs:
+                self.m.remove(p)
+        for name in self.FILL_SETS:
+            got = el.get_pset(t, name)
+            if got and got.get("id"):
+                ifcopenshell.api.pset.remove_pset(self.m, product=t, pset=self.m.by_id(got["id"]))
+        if kind == "door":
+            self.door_geometry(t, merged)
+        else:
+            self.window_geometry(t, merged)
+        new_depth = self.fill_lining(t, kind)["depth"] or merged.get("lining_depth") or self.LINING
+        occ = [o for rel in (getattr(t, "Types", None) or getattr(t, "ObjectTypeOf", None) or ()) for o in (rel.RelatedObjects or ())]
+        for o in occ:
+            fills = list(getattr(o, "FillsVoids", None) or ())
+            if fills and abs(new_depth - old_depth) > 1e-9 and o.ObjectPlacement is not None and o.ObjectPlacement.is_a("IfcLocalPlacement"):
+                # place_typed_fill stands it at y = half - depth (left) or depth - half (turned to the right face).
+                rp = self.own(o.ObjectPlacement, "RelativePlacement")
+                loc = [float(c) for c in rp.Location.Coordinates]
+                right = rp.RefDirection is not None and float(rp.RefDirection.DirectionRatios[0]) < 0
+                loc[1] += self.u(new_depth - old_depth) * (1.0 if right else -1.0)
+                self.set_point(rp, "Location", tuple(round(v, 9) for v in loc))
+                wall = next((r.RelatingOpeningElement.VoidsElements[0].RelatingBuildingElement for r in fills
+                             if getattr(r.RelatingOpeningElement, "VoidsElements", None)), None)
+                box = self.wall_box(wall) if wall is not None else None
+                if box is not None and new_depth > float(box.SweptArea.YDim) * self.scale + 0.001:
+                    self.notes.append("the lining of type %s (%.3g m) is deeper than wall %s (%.3g m), so %s %s stands out of its other face"
+                                      % (_ifc_text(t.Name), new_depth, _ifc_text(wall.Name), float(box.SweptArea.YDim) * self.scale, kind, _ifc_text(o.Name)))
+            self.touch(o)
+        self.touch(t)
+        if occ:
+            self.notes.append("type %s: its %d %s%s follow%s it" % (_ifc_text(t.Name), len(occ), kind, "" if len(occ) == 1 else "s", "s" if len(occ) == 1 else ""))
 
     def fill_type(self, op, fill):
         """For create_opening with a type: {type, fill, width, height, depth, map}, the fill from the type's class (a fill given must
