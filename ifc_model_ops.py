@@ -30,11 +30,12 @@ and Dataregium names the proposer in the owner histories (``owner_settings``).
 """
 
 import math
+import re
 import sys
 import threading
 
 FORM = "dataspatium-tools/1"
-__version__ = "1.9.0"
+__version__ = "1.10.0"
 
 
 class ModelOpsError(Exception):
@@ -647,9 +648,34 @@ class _ChangeSet:
             (Location the address, Identification its identity in its register, ItemReference in IFC2X3, Name, Description) related
             to the elements by an IfcRelAssociatesDocument; the model's reference of the same identification, location or name is
             changed in place, and remove true takes it off the elements given (op_set_document).
+
+    Since 1.10.0 (catalogue 1.6.0; Dataspatium's PLAN 25 step 11, phase 4 of modelling: types and libraries, F509 a), four new
+    operations. A library is an IFC file of types (an IfcProjectLibrary, or any model) that the host opens and gives the change set
+    (ChangeSet(model, libraries=...)): the core reads no file and no network.
+
+        append_type {library, type}
+            the library's type (its GlobalId, or its name when that is unique there) copied into the model with its property sets,
+            material, layers and representation maps (IfcOpenShell's append_asset), keeping the library's GlobalId; its origin an
+            IfcLibraryReference (Location the library's address, Identification the type's GlobalId, Name its name) related to it by
+            an IfcRelAssociatesLibrary, with an IfcLibraryInformation for the library's version when the address does not name it
+            (always in IFC4). A type the model holds already is refused: update_type takes a newer version (op_append_type).
+        update_type {id, library}
+            the model's type made as the library's type of the same GlobalId is now, in place: its attributes, property sets and
+            material, the occurrences' layer set usages moved to the new layers, walls and slabs of the type made anew to its
+            thickness, and its library reference to the library's version; representation maps are not replaced, which a note says
+            (op_update_type).
+        change_type {ids, type}
+            occurrences given another type of their class, in place: a wall or slab of create_wall's or create_slab's form takes the
+            type's layers and thickness (edit_element's type), and other elements, whose shape is their own, the type alone; a door
+            or window, whose shape is its type's, is refused with what to do instead (op_change_type).
+        purge_unused {confirm}
+            what nothing uses any more removed: types without occurrences that no library declares, material layer, profile and
+            constituent sets and material lists that nothing uses, then materials that only their own properties, representations
+            or references point to, then profiles nothing uses; each type removed is in the deleted list, and the counts in a note
+            (op_purge_unused).
     """
 
-    CREATES = ("create_wall", "create_slab", "create_roof", "create_opening", "create_spaces", "define_type", "create_element")
+    CREATES = ("create_wall", "create_slab", "create_roof", "create_opening", "create_spaces", "define_type", "create_element", "append_type")
     ROOF_TYPES = {"gable": "GABLE_ROOF", "hip": "HIP_ROOF", "shed": "SHED_ROOF", "flat": "FLAT_ROOF"}
     # The limits the app's validator (src/ai/write-tools.js) checks, checked here too, so that every client is held to them
     # (model-ops.json 1.0.0 in ifc-model-ops: max_ids, max_rooms, max_outline, max_depth, layers_thickness, min_wall_length).
@@ -663,13 +689,16 @@ class _ChangeSet:
 
     MAX_CHANGESET_ID = 200
 
-    def __init__(self, model, changeset_id=None, history=None):
+    def __init__(self, model, changeset_id=None, history=None, libraries=None):
         import ifcopenshell.util.unit
         if changeset_id is not None and (not isinstance(changeset_id, str) or not changeset_id.strip()
                                          or len(changeset_id) > self.MAX_CHANGESET_ID):
             raise DataspatiumError("changeset_id must be a text of 1 to %d characters" % self.MAX_CHANGESET_ID)
         self.changeset_id = changeset_id  # with an id, the GlobalIds the steps make are derived from it (derived_global_id)
         self.history = self.checked_history(history)  # with it, the change set's own owner history (stamp_history)
+        if libraries is not None and not callable(libraries) and not isinstance(libraries, dict):
+            raise DataspatiumError("libraries must be a function or a dict from a library's name to {file, uri, name, version, date}")
+        self.libraries = libraries  # the libraries the host opened for append_type and update_type (library)
         self._top_before = None  # the highest STEP id before the first apply: what is above it the change set made
         self.derived = []  # [step, n, GlobalId] of each GlobalId derived, in order
         self.steps_done = 0  # the steps applied so far, so that a second apply numbers its steps on from the first
@@ -2264,6 +2293,26 @@ class _ChangeSet:
     def refer(self, mat, r):
         """A material's reference to a library's resource (op_set_material), made or reused, in place of its other reference of the
         same library."""
+        ref = self.library_reference(r)
+        for rel in list(getattr(mat, "HasExternalReferences", None) or ()):
+            old = rel.RelatingReference
+            if old == ref or not old.is_a("IfcLibraryReference") or self.library_of(old) != r["library"]:
+                continue
+            rel.RelatedResourceObjects = [x for x in rel.RelatedResourceObjects if x != mat]
+            if not rel.RelatedResourceObjects:
+                self.m.remove(rel)
+            self.drop_unused(old)
+        rel = next((x for x in self.m.by_type("IfcExternalReferenceRelationship") if x.RelatingReference == ref), None)
+        if rel is None:
+            self.m.create_entity("IfcExternalReferenceRelationship", RelatingReference=ref, RelatedResourceObjects=[mat])
+        elif mat not in rel.RelatedResourceObjects:
+            rel.RelatedResourceObjects = list(rel.RelatedResourceObjects) + [mat]
+
+    def library_reference(self, r):
+        """The IfcLibraryReference of a library's entry ({library, version, date, library_uri, uri, code, name}), made or the
+        model's own of the same library, code, address (and name, without a code) reused; with an IfcLibraryInformation for the
+        version when the address does not name it, and always in IFC4, where IfcLibraryReference has no Description to name the
+        library in."""
         uri = r["uri"] or r["library_uri"]
         info_needed = self.m.schema == "IFC4" or bool((r["version"] and r["version"] not in (uri or "")) or (r["date"] and not uri))
         when = (r["date"] + "T00:00:00") if r["date"] else None
@@ -2285,19 +2334,7 @@ class _ChangeSet:
         if ref is None:
             ref = self.m.create_entity("IfcLibraryReference", Location=uri, Identification=r["code"], Name=r["name"],
                                        Description=description, ReferencedLibrary=info)
-        for rel in list(getattr(mat, "HasExternalReferences", None) or ()):
-            old = rel.RelatingReference
-            if old == ref or not old.is_a("IfcLibraryReference") or self.library_of(old) != r["library"]:
-                continue
-            rel.RelatedResourceObjects = [x for x in rel.RelatedResourceObjects if x != mat]
-            if not rel.RelatedResourceObjects:
-                self.m.remove(rel)
-            self.drop_unused(old)
-        rel = next((x for x in self.m.by_type("IfcExternalReferenceRelationship") if x.RelatingReference == ref), None)
-        if rel is None:
-            self.m.create_entity("IfcExternalReferenceRelationship", RelatingReference=ref, RelatedResourceObjects=[mat])
-        elif mat not in rel.RelatedResourceObjects:
-            rel.RelatedResourceObjects = list(rel.RelatedResourceObjects) + [mat]
+        return ref
 
     def drop_unused(self, ref):
         """A library reference nothing uses any more, and then its IfcLibraryInformation when nothing uses that either."""
@@ -4012,6 +4049,267 @@ class _ChangeSet:
         target = self.m.createIfcCartesianTransformationOperator3D(self.direction(1, 0, 0), self.direction(0, 1, 0), self.point(0, 0, 0), 1.0, self.direction(0, 0, 1))
         rep = self.m.createIfcShapeRepresentation(rmap.MappedRepresentation.ContextOfItems, "Body", "MappedRepresentation", [self.m.createIfcMappedItem(rmap, target)])
         e.Representation = self.m.createIfcProductDefinitionShape(None, None, [rep])
+
+    # -- types and libraries (1.10.0, phase 4 of modelling)
+    LIBRARY_TEXT = 2000  # the most characters of a library's name as a step gives it, as set_document's location
+
+    def library(self, op):
+        """The library a step names (op["library"]), as the host opened it: {file (an ifcopenshell.file), uri (its address, with its
+        version when the address names it), name, version, date (YYYY-MM-DD)}; only file is required, and name is the one given."""
+        given = op.get("library")
+        if not isinstance(given, str) or not given.strip() or len(given) > self.LIBRARY_TEXT:
+            raise DataspatiumError("library must name a library that is open here, a text of 1 to %d characters" % self.LIBRARY_TEXT)
+        if self.libraries is None:
+            raise DataspatiumError("no library is open here: the program that applies the change set opens the libraries (libraries)")
+        name = given.strip()
+        lib = self.libraries(name) if callable(self.libraries) else self.libraries.get(name)
+        if not isinstance(lib, dict) or lib.get("file") is None:
+            known = sorted(self.libraries) if isinstance(self.libraries, dict) else []
+            raise DataspatiumError("no library named %r is open here%s" % (name, "; the open ones are " + ", ".join(known[:30]) if known else ""))
+        if lib["file"].schema != self.m.schema:
+            raise DataspatiumError("library %r is %s and the model %s: a type is taken from a library of the model's schema" % (name, lib["file"].schema, self.m.schema))
+        text = lambda k, n=255: (str(lib.get(k)).strip()[:n] or None) if lib.get(k) not in (None, "") else None  # noqa: E731
+        date = text("date", 10)
+        if date is not None and not re.match(r"^\d{4}-\d{2}-\d{2}$", date):
+            date = None
+        return {"file": lib["file"], "library": text("name") or name[:255], "library_uri": text("uri", self.LIBRARY_TEXT), "version": text("version"), "date": date}
+
+    def library_type(self, lib, given, guid=None):
+        """The type a step names in a library: the one of the GlobalId guid, else of the GlobalId given, else the one of the name given,
+        which must be unique among the library's types."""
+        types = list(lib["file"].by_type("IfcTypeObject"))
+        if guid is not None:
+            t = next((x for x in types if x.GlobalId == guid), None)
+            if t is None:
+                raise DataspatiumError("library %r has no type with GlobalId %s: a type is updated from the library it came from" % (lib["library"], guid))
+            return t
+        name = str(given or "").strip()
+        if not name:
+            raise DataspatiumError("type must name a type of the library, by its GlobalId or its name")
+        if len(name) == 22 and self.GUID_CHARS.issuperset(name):
+            t = next((x for x in types if x.GlobalId == name), None)
+            if t is not None:
+                return t
+        found = [x for x in types if str(x.Name or "") == name]
+        if len(found) > 1:
+            raise DataspatiumError("library %r has %d types named %r; give the one's GlobalId: %s" % (lib["library"], len(found), name, ", ".join(x.GlobalId for x in found[:10])))
+        if not found:
+            names = sorted({str(x.Name) for x in types if x.Name})
+            raise DataspatiumError("library %r has no type %r; its types are %s" % (lib["library"], name, ", ".join(names[:30]) or "none"))
+        return found[0]
+
+    def library_cite(self, t, lib, lt):
+        """The type's origin: the library's reference to it (Identification its GlobalId, Name its name) related to it by an
+        IfcRelAssociatesLibrary, in place of its earlier reference to the same library."""
+        import ifcopenshell.guid
+        ref = self.library_reference(dict(lib, uri=None, code=lt.GlobalId, name=_ifc_text(lt.Name)))
+        for rel in list(getattr(t, "HasAssociations", None) or ()):
+            if not rel.is_a("IfcRelAssociatesLibrary"):
+                continue
+            old = rel.RelatingLibrary
+            if old == ref or not old.is_a("IfcLibraryReference") or self.library_of(old) != lib["library"]:
+                continue
+            rest = [x for x in rel.RelatedObjects if x != t]
+            if rest:
+                rel.RelatedObjects = rest
+            else:
+                self.m.remove(rel)
+            self.drop_unused(old)
+        rel = next((x for x in self.m.by_type("IfcRelAssociatesLibrary") if x.RelatingLibrary == ref), None)
+        if rel is None:
+            self.m.create_entity("IfcRelAssociatesLibrary", GlobalId=ifcopenshell.guid.new(), OwnerHistory=self.owner, RelatedObjects=[t], RelatingLibrary=ref)
+        elif t not in rel.RelatedObjects:
+            rel.RelatedObjects = list(rel.RelatedObjects) + [t]
+
+    def adopt(self, top):
+        """What a copy from a library brought along (the STEP ids above top) made the model's own: its rooted entities get the change
+        set's owner history, and owner histories, people, organisations and applications that came with it and nothing uses any more
+        are removed, so that no personal data of the library comes into the model."""
+        added = [e for e in self.m if e.id() > top]
+        for e in added:
+            if e.is_a("IfcRoot") and e.OwnerHistory is not None and e.OwnerHistory.id() > top:
+                e.OwnerHistory = self.owner
+        for cls in ("IfcOwnerHistory", "IfcPersonAndOrganization", "IfcPerson", "IfcApplication", "IfcOrganization", "IfcActorRole", "IfcAddress"):
+            for e in [x for x in added if x.is_a(cls)]:
+                try:
+                    if not self.m.get_total_inverses(e):
+                        self.m.remove(e)
+                except Exception:
+                    pass
+            added = [x for x in self.m if x.id() > top]
+
+    def op_append_type(self, op):
+        """A library's type copied into the model with what it has, keeping its GlobalId, and its origin (library_cite)."""
+        import ifcopenshell.api.project
+        lib = self.library(op)
+        lt = self.library_type(lib, op.get("type"))
+        try:
+            held = self.m.by_guid(lt.GlobalId)
+        except Exception:
+            held = None
+        if held is not None:
+            raise DataspatiumError("the model holds %s %r (#%d) with the GlobalId of the library's type already; update_type takes the library's version of it"
+                                   % (held.is_a(), _ifc_text(getattr(held, "Name", None)), held.id()))
+        top = int(self.m.get_max_id() or 0)
+        t = ifcopenshell.api.project.append_asset(self.m, library=lib["file"], element=lt)
+        self.adopt(top)
+        self.library_cite(t, lib, lt)
+        self.register(t)
+
+    TYPE_ATTRIBUTES = ("Name", "Description", "ApplicableOccurrence", "Tag", "ElementType", "PredefinedType")
+
+    def op_update_type(self, op):
+        """The model's type made as the library's of the same GlobalId is now (see the class's notes), keeping its GlobalId."""
+        import ifcopenshell.api.material
+        import ifcopenshell.api.pset
+        import ifcopenshell.util.element as el
+        t = self.entity(op.get("id"))
+        if not t.is_a("IfcTypeObject"):
+            raise DataspatiumError("id must name a type, not the %s #%d" % (t.is_a(), t.id()))
+        lib = self.library(op)
+        lt = self.library_type(lib, None, guid=t.GlobalId)
+        if lt.is_a() != t.is_a():
+            raise DataspatiumError("the library's type is an %s and the model's an %s: append_type takes it as a new type" % (lt.is_a(), t.is_a()))
+        for attr in self.TYPE_ATTRIBUTES:
+            if hasattr(t, attr) and hasattr(lt, attr):
+                setattr(t, attr, getattr(lt, attr))
+        top = int(self.m.get_max_id() or 0)
+        for p in list(getattr(t, "HasPropertySets", None) or ()):
+            if p.is_a("IfcPropertySet"):
+                ifcopenshell.api.pset.remove_pset(self.m, product=t, pset=p)
+            else:
+                t.HasPropertySets = [x for x in (t.HasPropertySets or ()) if x != p]
+        t.HasPropertySets = list(t.HasPropertySets or ()) + [self.m.add(p) for p in (lt.HasPropertySets or ())] or None
+        old = el.get_material(t)
+        new = el.get_material(lt)
+        # The type's own association only: IfcOpenShell's unassign_material and assign_material on a type also take away or add
+        # the occurrences' usages, which are moved to the new layers below instead.
+        for rel in [r for r in (getattr(t, "HasAssociations", None) or ()) if r.is_a("IfcRelAssociatesMaterial")]:
+            rest = [x for x in rel.RelatedObjects if x != t]
+            if rest:
+                rel.RelatedObjects = rest
+            else:
+                self.m.remove(rel)
+        made = self.m.add(new) if new is not None else None
+        if made is not None:
+            import ifcopenshell.guid
+            self.m.create_entity("IfcRelAssociatesMaterial", GlobalId=ifcopenshell.guid.new(), OwnerHistory=self.owner, RelatedObjects=[t], RelatingMaterial=made)
+        self.adopt(top)
+        occurrences = [o for rel in (getattr(t, "Types", None) or getattr(t, "ObjectTypeOf", None) or ()) for o in (rel.RelatedObjects or ())]
+        if old is not None and old.is_a("IfcMaterialLayerSet"):
+            total = lambda s: sum(float(x.LayerThickness or 0.0) for x in (s.MaterialLayers or ()))  # noqa: E731
+            for usage in [u for u in self.m.by_type("IfcMaterialLayerSetUsage") if u.ForLayerSet == old]:
+                if made is not None and made.is_a("IfcMaterialLayerSet"):
+                    # The layers lie as they did about the reference line: a wall's centred layers stay centred.
+                    if total(old) > 0 and usage.OffsetFromReferenceLine:
+                        usage.OffsetFromReferenceLine = round(float(usage.OffsetFromReferenceLine) * total(made) / total(old), 9)
+                    usage.ForLayerSet = made
+            if not self.m.get_total_inverses(old):
+                for layer in list(old.MaterialLayers or ()):
+                    self.m.remove(layer)
+                self.m.remove(old)
+        for o in occurrences:
+            if self.edit_kind(o) in ("wall", "slab") and made is not None and made.is_a("IfcMaterialLayerSet"):
+                self.op_edit_element({"id": o.id(), "type": t.id()})
+            self.touch(o)
+        if lt.RepresentationMaps and len(lt.RepresentationMaps or ()) != len(t.RepresentationMaps or ()):
+            self.notes.append("update_type: the representation maps of type %r were kept as they were" % _ifc_text(t.Name))
+        self.library_cite(t, lib, lt)
+        self.touch(t)
+
+    def op_change_type(self, op):
+        """Occurrences given another type of their class (see the class's notes), keeping their GlobalIds."""
+        import ifcopenshell.util.element as el
+        import ifcopenshell.util.type
+        t = self.entity(op.get("type"))
+        if not t.is_a("IfcTypeObject"):
+            raise DataspatiumError("type must name a type, not the %s #%d" % (t.is_a(), t.id()))
+        schema = self.m.schema_identifier if hasattr(self.m, "schema_identifier") else self.m.schema
+        for e in self.elements(op):
+            label = "%s #%d %r" % (e.is_a(), e.id(), _ifc_text(getattr(e, "Name", None)) or "")
+            if not e.is_a("IfcObject") or self.spatial(e):
+                raise DataspatiumError("%s is not an occurrence that takes a type" % label)
+            try:
+                applicable = ifcopenshell.util.type.get_applicable_types(e.is_a(), schema=schema)
+            except Exception:
+                applicable = []
+            if t.is_a() not in applicable:
+                raise DataspatiumError("%s takes a type of %s, not the %s %r" % (label, ", ".join(applicable) or "no class", t.is_a(), _ifc_text(t.Name)))
+            if e.is_a("IfcDoor") or e.is_a("IfcWindow"):
+                raise DataspatiumError("%s has its shape from its type: delete it and make it anew with create_opening and the type" % label)
+            kind = self.edit_kind(e)
+            if kind in ("wall", "slab"):
+                self.op_edit_element({"id": e.id(), "type": t.id()})
+                continue
+            old = el.get_type(e)
+            if old is not None and old.id() == t.id():
+                continue
+            if old is not None and old.RepresentationMaps and any(i.is_a("IfcMappedItem") for r in ((e.Representation.Representations if e.Representation else ()) or ()) for i in (r.Items or ())):
+                raise DataspatiumError("%s has its shape from its type %r: delete it and make it anew with the type" % (label, _ifc_text(old.Name)))
+            self.untype(e)
+            rel = next(iter(getattr(t, "Types", None) or getattr(t, "ObjectTypeOf", None) or ()), None)
+            if rel is None:
+                import ifcopenshell.guid
+                self.m.create_entity("IfcRelDefinesByType", GlobalId=ifcopenshell.guid.new(), OwnerHistory=self.owner, RelatedObjects=[e], RelatingType=t)
+            else:
+                rel.RelatedObjects = list(rel.RelatedObjects or ()) + [e]
+            if getattr(e, "PredefinedType", None) is not None and getattr(t, "PredefinedType", None) not in (None, "NOTDEFINED"):
+                e.PredefinedType = None
+            self.touch(e)
+
+    def op_purge_unused(self, op):
+        """What nothing uses removed (see the class's notes); the person confirms it, as delete_elements."""
+        import ifcopenshell.api.material
+        import ifcopenshell.api.root
+        if op.get("confirm") is not True:
+            raise DataspatiumError("purging needs confirm: true, which the person gives")
+        counts = {"types": 0, "material sets": 0, "materials": 0, "profiles": 0}
+
+        def declared(x):
+            return any(r.RelatingContext.is_a("IfcProjectLibrary") for r in (getattr(x, "HasContext", None) or ()))
+
+        for t in list(self.m.by_type("IfcTypeObject")):
+            if any(rel.RelatedObjects for rel in (getattr(t, "Types", None) or getattr(t, "ObjectTypeOf", None) or ())) or declared(t):
+                continue
+            self.deleted.append(self.record(t))
+            self.changed.pop(t.id(), None)
+            for rel in list(getattr(t, "HasAssociations", None) or ()):
+                if rel.is_a("IfcRelAssociatesLibrary"):
+                    ref = rel.RelatingLibrary
+                    rest = [x for x in rel.RelatedObjects if x != t]
+                    if rest:
+                        rel.RelatedObjects = rest
+                    else:
+                        self.m.remove(rel)
+                    if ref.is_a("IfcLibraryReference"):
+                        self.drop_unused(ref)
+            ifcopenshell.api.root.remove_product(self.m, product=t)
+            counts["types"] += 1
+        sets = ("IfcMaterialLayerSet", "IfcMaterialProfileSet", "IfcMaterialConstituentSet", "IfcMaterialList")
+        own = ("IfcMaterialLayer", "IfcMaterialProfile", "IfcMaterialConstituent", "IfcMaterialProperties", "IfcMaterialDefinitionRepresentation", "IfcExternalReferenceRelationship")
+
+        for cls in sets:
+            for x in list(self.m.by_type(cls)):
+                if self.m.get_inverse(x) and any(not any(i.is_a(k) for k in own) for i in self.m.get_inverse(x)):
+                    continue
+                if cls == "IfcMaterialList":
+                    self.m.remove(x)
+                else:
+                    ifcopenshell.api.material.remove_material_set(self.m, material=x)
+                counts["material sets"] += 1
+        for x in list(self.m.by_type("IfcMaterial")):
+            if any(not any(i.is_a(k) for k in own) for i in self.m.get_inverse(x)):
+                continue
+            if any(i.is_a(k) for i in self.m.get_inverse(x) for k in ("IfcMaterialLayer", "IfcMaterialProfile", "IfcMaterialConstituent")):
+                continue
+            ifcopenshell.api.material.remove_material(self.m, material=x)
+            counts["materials"] += 1
+        for x in list(self.m.by_type("IfcProfileDef")):
+            if not self.m.get_total_inverses(x):
+                self.m.remove(x)
+                counts["profiles"] += 1
+        self.notes.append("purge_unused removed %d types, %d material sets, %d materials and %d profiles"
+                          % (counts["types"], counts["material sets"], counts["materials"], counts["profiles"]))
 
     def op_create_element(self, op):
         """A building element of ELEMENT_CLASSES with a ref: its class (element_class), PredefinedType and ObjectType checked against

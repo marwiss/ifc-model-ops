@@ -17,9 +17,9 @@ for every program that models through them: buttons and the mouse, code and AI, 
 
 ## Status
 
-- **The catalogue** is `model-ops.json`, version 1.5.0, with the 16 operations of `dataspatium-tools/1` as
+- **The catalogue** is `model-ops.json`, version 1.6.0, with the 16 operations of `dataspatium-tools/1` as
   [Dataspatium](https://github.com/marwiss/Dataspatium), the browser client, and [Dataregium](https://github.com/marwiss/Dataregium),
-  the OpenCDE server, applied them when it began, `set_material` since 1.1.0, `remove_classification` since 1.2.0 `set_classification`'s `parents` since 1.3.0, its `materials` since 1.4.0 and `set_document` since 1.5.0. Each operation has the schema of the operation in a change set, the schema of the AI tool's
+  the OpenCDE server, applied them when it began, `set_material` since 1.1.0, `remove_classification` since 1.2.0 `set_classification`'s `parents` since 1.3.0, its `materials` since 1.4.0, `set_document` since 1.5.0, and `append_type`, `update_type`, `change_type` and `purge_unused` since 1.6.0. Each operation has the schema of the operation in a change set, the schema of the AI tool's
   arguments beside it, the limits and value lists it is checked against, and examples made by running the client's own code.
 - **The core** is `ifc_model_ops.py`: the change set (`ChangeSet`), the topology of the walls (`topology`) and the guard of the
   STEP ids, moved here from Dataspatium's `python/dataspatium.py`. It checks the catalogue's limits itself, so a client that skips
@@ -61,9 +61,9 @@ for every program that models through them: buttons and the mouse, code and AI, 
   (installed as `ifc_model_ops.json` beside the module), which `ifc_model_ops.catalogue()` reads. It has no dependencies: install
   IfcOpenShell yourself (the core is tested with 0.9.0.post1 and 0.9.1). Lock a tag, for example with uv:
 
-      uv add "ifc-model-ops @ git+https://github.com/marwiss/ifc-model-ops@v1.9.0"
+      uv add "ifc-model-ops @ git+https://github.com/marwiss/ifc-model-ops@v1.10.0"
 
-  or with pip: `pip install "ifc-model-ops @ git+https://github.com/marwiss/ifc-model-ops@v1.9.0"`. The licence's attribution
+  or with pip: `pip install "ifc-model-ops @ git+https://github.com/marwiss/ifc-model-ops@v1.10.0"`. The licence's attribution
   (below) applies to every program that installs it.
 - **A material's class** (1.8.0, catalogue 1.4.0): `set_classification` and `remove_classification` take `materials`, the names
   of the model's materials, beside `ids` or instead of them. IfcRelAssociatesClassification relates no resource, and
@@ -77,6 +77,17 @@ for every program that models through them: buttons and the mouse, code and AI, 
   IfcRelAssociatesDocument. The model's reference of the same identification, else location, else name, is changed in place, and
   `remove` takes it off the elements given; a reference on nothing goes. The STEP id guard is never touched. The facts list the
   documents referred to, with what refers to them, when there are any.
+- **Types from libraries** (1.10.0, catalogue 1.6.0): a library is an IFC file of types (an IfcProjectLibrary, or any model)
+  that the program applying the change set opens and gives it (`ChangeSet(model, libraries={name: {file, uri, name, version,
+  date}})`, or a function from a name to that); the core reads no file and no network. `append_type` copies a library's type into
+  the model with its property sets, material, layers and representation maps (IfcOpenShell's `append_asset`), keeping its
+  GlobalId, and writes its origin as an IfcLibraryReference (Location the library's address, Identification the type's GlobalId)
+  related by an IfcRelAssociatesLibrary; owner histories, people and organisations of the library are not copied. `update_type`
+  makes the model's type as the library's of the same GlobalId is now, in place: attributes, property sets and material, the
+  occurrences' layer set usages moved to the new layers with their offset kept in proportion, and walls and slabs made anew to the
+  new thickness; representation maps are kept, which a note says. `change_type` gives occurrences another type of their class
+  (walls and slabs through `edit_element`; doors and windows, whose shape is their type's, are refused). `purge_unused`, with
+  `confirm`, removes types without occurrences that no library declares, then material sets, materials and profiles nothing uses.
 - **Next:** the AI tools, constants and the operation reference generated from the catalogue.
 
 Check the catalogue and the core from the repository's root (Python 3.11 or later; the tests that apply operations need

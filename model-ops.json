@@ -1,5 +1,5 @@
 {
-  "catalogue": "1.5.0",
+  "catalogue": "1.6.0",
   "form": "dataspatium-tools/1",
   "ifcopenshell": {
     "tested": ["0.9.0.post1", "0.9.1"]
@@ -31,7 +31,7 @@
       "value": 500,
       "unit": "count",
       "applies": "both",
-      "where": "ids of set_properties, set_classification, assign, transform_elements, delete_elements and set_document; materials of set_classification and remove_classification"
+      "where": "ids of set_properties, set_classification, assign, transform_elements, delete_elements, set_document and change_type; materials of set_classification and remove_classification"
     },
     "max_parents": {
       "value": 16,
@@ -82,6 +82,7 @@
       "where": "set_document: name, identification and description"
     },
     "location_length": {"value": 2000, "unit": "characters", "applies": "both", "where": "set_document: location"},
+    "library_length": {"value": 2000, "unit": "characters", "applies": "core", "where": "append_type and update_type: library, the name of a library the host has opened"},
     "max_rooms": {"value": 200, "unit": "count", "applies": "both", "where": "create_spaces: rooms"},
     "min_outline_corners": {
       "value": 3,
@@ -3317,6 +3318,144 @@
             "location": "https://example.org/details/A-50-001",
             "description": null
           }
+        }
+      ]
+    },
+    {
+      "name": "append_type",
+      "since": "1.10.0",
+      "effect": "create",
+      "ref": "one",
+      "server": true,
+      "summary": "Take a type from a library into the model, with its origin.",
+      "description": "Copy a type of a library (an IFC file of types that the program applying the change set has opened, named by library) into the model: type is the type's GlobalId in the library, or its name when that is unique there. The type comes with its property sets, material, layers and representation maps (IfcOpenShell's append_asset) and keeps the library's GlobalId, so that it can be updated from the library later. Its origin is written in IFC as an IfcLibraryReference (Location the library's address, Identification the type's GlobalId, Name its name) related to the type by an IfcRelAssociatesLibrary. A type the model holds already is refused: update_type takes the library's newer version of it. The owner history, people and organisations of the library are not copied.",
+      "operation": {
+        "type": "object",
+        "properties": {
+          "tool": {"const": "append_type"},
+          "library": {"type": "string", "maxLength": 2000, "pattern": "\\S"},
+          "type": {"type": "string", "maxLength": 200, "pattern": "\\S"}
+        },
+        "required": ["tool", "library", "type"],
+        "additionalProperties": false
+      },
+      "tool": {
+        "type": "object",
+        "properties": {
+          "library": {"type": "string"},
+          "type": {"type": "string"}
+        }
+      },
+      "limits": ["library_length", "text_length"],
+      "examples": [
+        {
+          "tool": {"library": "Typbibliotek 2026-11", "type": "YV-01"},
+          "operation": {"tool": "append_type", "library": "Typbibliotek 2026-11", "type": "YV-01"}
+        }
+      ]
+    },
+    {
+      "name": "update_type",
+      "since": "1.10.0",
+      "effect": "change",
+      "ref": "none",
+      "server": true,
+      "summary": "Update a type in the model from the library it came from.",
+      "description": "Make the model's type (id) as the library's type of the same GlobalId is now, in place and keeping its GlobalId: its attributes, property sets and material; the occurrences' layer set usages move to the new layers, and walls and slabs of the type are made anew to its thickness. Its library reference names the library's version afterwards. Representation maps are not replaced, which a note says. A type of another class in the library is refused.",
+      "operation": {
+        "type": "object",
+        "properties": {
+          "tool": {"const": "update_type"},
+          "id": {"type": ["integer", "string"], "minimum": 1, "pattern": "^([0-9A-Za-z_$]{22}|new-[1-9][0-9]*)$"},
+          "library": {"type": "string", "maxLength": 2000, "pattern": "\\S"}
+        },
+        "required": ["tool", "id", "library"],
+        "additionalProperties": false
+      },
+      "tool": {
+        "type": "object",
+        "properties": {
+          "id": {"type": ["integer", "string"]},
+          "library": {"type": "string"}
+        }
+      },
+      "limits": ["library_length"],
+      "examples": [
+        {
+          "tool": {"id": "2O2Fr$t4X7Zf8NOew3FLOH", "library": "Typbibliotek 2026-12"},
+          "operation": {"tool": "update_type", "id": "2O2Fr$t4X7Zf8NOew3FLOH", "library": "Typbibliotek 2026-12"}
+        }
+      ]
+    },
+    {
+      "name": "change_type",
+      "since": "1.10.0",
+      "effect": "change",
+      "ref": "none",
+      "server": true,
+      "summary": "Give occurrences another type of their class.",
+      "description": "Give elements (ids or refs) another type (type, an id or ref) of a class their own class takes, in place and keeping their GlobalIds: a wall or slab made as create_wall or create_slab makes it takes the type's layers and thickness, and other elements, whose shape is their own, the type alone. A door or window, whose shape is its type's, is refused: delete it and make it anew with create_opening and the type. Written in IFC as the elements' IfcRelDefinesByType.",
+      "operation": {
+        "type": "object",
+        "properties": {
+          "tool": {"const": "change_type"},
+          "ids": {
+            "type": "array",
+            "items": {"type": ["integer", "string"], "minimum": 1, "pattern": "^([0-9A-Za-z_$]{22}|new-[1-9][0-9]*)$"},
+            "minItems": 1,
+            "maxItems": 500
+          },
+          "type": {"type": ["integer", "string"], "minimum": 1, "pattern": "^([0-9A-Za-z_$]{22}|new-[1-9][0-9]*)$"}
+        },
+        "required": ["tool", "ids", "type"],
+        "additionalProperties": false
+      },
+      "tool": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {"type": ["integer", "string"]}
+          },
+          "type": {"type": ["integer", "string"]}
+        }
+      },
+      "limits": ["max_ids"],
+      "examples": [
+        {
+          "tool": {"ids": ["3vB2YO$MX4xv5uCqZZG05x"], "type": "2O2Fr$t4X7Zf8NOew3FLOH"},
+          "operation": {"tool": "change_type", "ids": ["3vB2YO$MX4xv5uCqZZG05x"], "type": "2O2Fr$t4X7Zf8NOew3FLOH"}
+        }
+      ]
+    },
+    {
+      "name": "purge_unused",
+      "since": "1.10.0",
+      "effect": "delete",
+      "ref": "none",
+      "server": true,
+      "summary": "Remove types, material sets, materials and profiles that nothing uses.",
+      "description": "Remove what nothing in the model uses any more: types without occurrences that no library declares, material layer, profile and constituent sets and material lists, then materials that only their own properties, representations or references point to, then profiles. Only when the person asked for it in this conversation; confirm must be true to say so, and the person confirms again before approval. Each type removed is listed as deleted, and a note gives the counts.",
+      "operation": {
+        "type": "object",
+        "properties": {
+          "tool": {"const": "purge_unused"},
+          "confirm": {"const": true}
+        },
+        "required": ["tool", "confirm"],
+        "additionalProperties": false
+      },
+      "tool": {
+        "type": "object",
+        "properties": {
+          "confirm": {"type": ["boolean", "null"]}
+        }
+      },
+      "limits": [],
+      "examples": [
+        {
+          "tool": {"confirm": true},
+          "operation": {"tool": "purge_unused", "confirm": true}
         }
       ]
     }

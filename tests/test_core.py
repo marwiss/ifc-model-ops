@@ -84,13 +84,14 @@ def base_model(schema="IFC4X3_ADD2"):
 
 def examples():
     """The catalogue's examples in its order, without those a new model cannot take: the ones that name an element by a GlobalId
-    or a STEP id of another model, and the rooms, which need walls that close (test_spaces). No later example names a room."""
+    or a STEP id of another model, the rooms, which need walls that close (test_spaces), and those that take a type from a library,
+    which the host opens (LibraryTest). No later example names a room or a type from a library."""
     out = []
     for op in CATALOGUE["operations"]:
         for ex in op["examples"]:
             o = ex["operation"]
             named = [o.get("id")] + list(o.get("ids") or []) + [o.get("wall_id")]
-            if o["tool"] == "create_spaces" or any(n is not None and not str(n).startswith("new-") for n in named):
+            if o["tool"] == "create_spaces" or o.get("library") is not None or any(n is not None and not str(n).startswith("new-") for n in named):
                 continue
             out.append(o)
     return out
@@ -766,6 +767,92 @@ class DocumentTest(unittest.TestCase):
             with self.subTest(words):
                 with self.assertRaises(core.ModelOpsError) as caught:
                     cs.apply([bad])
+                self.assertIn(words, str(caught.exception))
+
+
+@unittest.skipUnless(HAS_IFCOPENSHELL, "needs IfcOpenShell")
+class LibraryTest(unittest.TestCase):
+    """append_type, update_type, change_type and purge_unused (1.10.0): a type taken from a library keeps its GlobalId and its
+    origin, is updated from a newer version of the library in place, occurrences change type, and what nothing uses is removed."""
+    LAYERS = [{"material": "Gypsum", "thickness": 0.013, "category": None, "role": None},
+              {"material": "Mineral wool", "thickness": 0.095, "category": None, "role": "insulation"}]
+    URI = "https://example.org/libraries/walls"
+
+    def library(self, insulation=0.095, schema="IFC4X3_ADD2", guid=None):
+        """A library as the host opens it: a model of types made by the core, with the insulation as thick as given (and the type's
+        GlobalId, for a later version of the library)."""
+        lib = base_model(schema)
+        layers = [dict(x) for x in self.LAYERS]
+        layers[1]["thickness"] = insulation
+        core.ChangeSet(lib).apply([{"tool": "define_type", "kind": "wall", "name": "YV-01", "layers": layers, "predefined_type": None}])
+        if guid:
+            lib.by_type("IfcWallType")[0].GlobalId = guid
+        return lib
+
+    @staticmethod
+    def thickness(t):
+        import ifcopenshell.util.element as el
+        return round(sum(x.LayerThickness for x in el.get_material(t).MaterialLayers), 6)
+
+    def test_append_update_change_and_purge(self):
+        import ifcopenshell.util.element as el
+        lib = self.library()
+        held = lib.by_type("IfcWallType")[0]
+        model = base_model()
+        cs = core.ChangeSet(model, libraries={"Walls": {"file": lib, "uri": self.URI, "name": "Walls", "version": "2026-11", "date": "2026-11-30"}})
+        cs.apply([{"tool": "create_storeys_and_grid", "storeys": [{"name": "Plan 1", "elevation": 0}], "grid": None},
+                  {"tool": "append_type", "library": "Walls", "type": "YV-01"},
+                  {"tool": "create_wall", "storey": "Plan 1", "start": [0, 0], "end": [5, 0], "thickness": 0.108, "height": 2.7,
+                   "name": "W1", "type": "new-1", "load_bearing": False, "status": "NEW"}])
+        t = cs.refs["new-1"]
+        wall = cs.refs["new-2"]
+        self.assertEqual((t.is_a(), t.GlobalId, t.Name), ("IfcWallType", held.GlobalId, "YV-01"), "the library's GlobalId kept")
+        self.assertEqual(self.thickness(t), 0.108)
+        refs = [r.RelatingLibrary for r in t.HasAssociations if r.is_a("IfcRelAssociatesLibrary")]
+        self.assertEqual([(r.Location, r.Identification, r.Name) for r in refs], [(self.URI, held.GlobalId, "YV-01")], "its origin")
+        self.assertEqual(cs.findings()[1], 0, cs.findings()[0][:5])
+        with self.assertRaises(core.ModelOpsError) as caught:
+            cs.apply([{"tool": "append_type", "library": "Walls", "type": held.GlobalId}])
+        self.assertIn("update_type takes", str(caught.exception))
+        # A newer version of the library: the insulation thicker; the type and its wall follow, keeping their GlobalIds.
+        guid, wall_guid = t.GlobalId, wall.GlobalId
+        cs.libraries = {"Walls": {"file": self.library(0.145, guid=guid), "uri": self.URI, "name": "Walls", "version": "2026-12"}}
+        cs.apply([{"tool": "update_type", "id": guid, "library": "Walls"}])
+        self.assertEqual((t.GlobalId, self.thickness(t)), (guid, 0.158), "the type as the library's")
+        usage = next(r.RelatingMaterial for r in wall.HasAssociations if r.is_a("IfcRelAssociatesMaterial"))
+        self.assertEqual((wall.GlobalId, usage.ForLayerSet), (wall_guid, el.get_material(t)), "the wall on the new layers")
+        self.assertAlmostEqual(usage.OffsetFromReferenceLine, -0.079, 6, msg="still centred on its axis")
+        quantities = next(x["quantities"] for x in core.facts(model)["elements"] if x["element"] == "IfcWall W1")
+        self.assertAlmostEqual(quantities["Qto_WallBaseQuantities.GrossFootPrintArea"], 5 * 0.158, 4, msg="its body as thick as the layers")
+        self.assertEqual(len(model.by_type("IfcMaterialLayerSet")), 1, "the old layers gone")
+        self.assertEqual(len([r for r in t.HasAssociations if r.is_a("IfcRelAssociatesLibrary")]), 1, "one origin")
+        self.assertEqual(cs.findings()[1], 0, cs.findings()[0][:5])
+        # Another type for the wall, and then the first, unused, purged.
+        cs.apply([{"tool": "define_type", "kind": "wall", "name": "YV-02", "predefined_type": None,
+                   "layers": [{"material": "Concrete", "thickness": 0.2, "category": "concrete", "role": None}]}])
+        other = cs.refs["new-3"]
+        cs.apply([{"tool": "change_type", "ids": [wall_guid], "type": other.GlobalId}])
+        self.assertEqual(el.get_type(wall).Name, "YV-02")
+        with self.assertRaises(core.ModelOpsError) as caught:
+            cs.apply([{"tool": "purge_unused"}])
+        self.assertIn("confirm", str(caught.exception))
+        cs.apply([{"tool": "purge_unused", "confirm": True}])
+        self.assertEqual([x.Name for x in model.by_type("IfcWallType")], ["YV-02"], "the unused type purged")
+        self.assertEqual(len(model.by_type("IfcLibraryReference")), 0, "its origin with it")
+        self.assertEqual(len(model.by_type("IfcMaterialLayerSet")), 1, "its layers with it")
+        self.assertEqual(cs.findings()[1], 0, cs.findings()[0][:5])
+
+    def test_refused(self):
+        model = base_model()
+        for libraries, step, words in (
+                (None, {"tool": "append_type", "library": "Walls", "type": "YV-01"}, "no library is open"),
+                ({"Walls": {"file": self.library()}}, {"tool": "append_type", "library": "Other", "type": "YV-01"}, "no library named"),
+                ({"Walls": {"file": self.library()}}, {"tool": "append_type", "library": "Walls", "type": "YV-09"}, "has no type"),
+                ({"Walls": {"file": self.library(schema="IFC4")}}, {"tool": "append_type", "library": "Walls", "type": "YV-01"},
+                 "a type is taken from a library of the model's schema")):
+            with self.subTest(words):
+                with self.assertRaises(core.ModelOpsError) as caught:
+                    core.ChangeSet(model, libraries=libraries).apply([step])
                 self.assertIn(words, str(caught.exception))
 
 
