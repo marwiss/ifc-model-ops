@@ -35,7 +35,7 @@ import sys
 import threading
 
 FORM = "dataspatium-tools/1"
-__version__ = "1.10.0"
+__version__ = "1.11.0"
 
 
 class ModelOpsError(Exception):
@@ -673,9 +673,30 @@ class _ChangeSet:
             constituent sets and material lists that nothing uses, then materials that only their own properties, representations
             or references point to, then profiles nothing uses; each type removed is in the deleted list, and the counts in a note
             (op_purge_unused).
+
+    Since 1.11.0 (catalogue 1.7.0; the rest of phase 4 of modelling), four new operations:
+
+        rotate_elements {ids, angle, about: [x, y]}
+            elements turned by angle degrees, counter-clockwise seen from above, about the vertical line through about in their
+            storey's plane, as transform_elements moves them: what goes along, the joins made anew, the spaces fitted and the
+            openings kept within their walls (relocate, turn).
+        mirror_elements {ids, start: [x, y], end: [x, y]}
+            elements mirrored in place in the vertical plane through the line from start to end: a wall of create_wall's form from
+            the mirror image of its end to that of its start, so that its layers lie on the mirrored side, with its openings where
+            their mirror images lie (edit_wall's mirror); a slab of create_slab's form and a space of create_spaces's form with their
+            outlines mirrored (mirror_space); any other element turned to lie as its mirror image would, with a note, since its shape
+            is not mirrored; doors and windows keep their types, which a note says (op_mirror_elements).
+        copy_elements {ids, dx, dy, dz}
+            copies with new GlobalIds, moved by the displacement: a wall with its openings, doors and windows, a whole with its
+            parts, a door or window with its opening in the same wall, a space; each element given gets a ref to its copy (per
+            item), the connections are made anew (op_copy_elements, copy_product).
+        lift_type {library, type}
+            a type of another model, opened like a library, copied into this model, a library of types, keeping its GlobalId and
+            declared to its IfcProjectLibrary (made, named as the project, when it has none), without an origin
+            (op_lift_type, project_library).
     """
 
-    CREATES = ("create_wall", "create_slab", "create_roof", "create_opening", "create_spaces", "define_type", "create_element", "append_type")
+    CREATES = ("create_wall", "create_slab", "create_roof", "create_opening", "create_spaces", "define_type", "create_element", "append_type", "copy_elements", "lift_type")
     ROOF_TYPES = {"gable": "GABLE_ROOF", "hip": "HIP_ROOF", "shed": "SHED_ROOF", "flat": "FLAT_ROOF"}
     # The limits the app's validator (src/ai/write-tools.js) checks, checked here too, so that every client is held to them
     # (model-ops.json 1.0.0 in ifc-model-ops: max_ids, max_rooms, max_outline, max_depth, layers_thickness, min_wall_length).
@@ -2369,18 +2390,29 @@ class _ChangeSet:
         dx, dy, dz = _cs_num(op, "dx", 0.0), _cs_num(op, "dy", 0.0), _cs_num(op, "dz", 0.0)
         if not (dx or dy or dz):
             raise DataspatiumError("dx, dy and dz are all zero: nothing would move")
+        d = (self.u(dx), self.u(dy), self.u(dz))
+        self.relocate(self.relocating(op, "moved", "move"), lambda e, plane: self.shift(e, plane, d), "move")
+
+    def relocating(self, op, done, verb):
+        """The elements of op with what goes along with each (with_fillings), each once, for transform_elements and rotate_elements:
+        the site, the building and the storeys refused, and an element without a local placement to follow."""
         moved = []
         for e in self.elements(op):
             if e.is_a("IfcSpatialStructureElement") and not e.is_a("IfcSpace"):
-                raise DataspatiumError("%s #%d %r is not moved: the site's place and the storeys' heights are the whole project's and change only by agreement with the person; move the elements on it instead"
-                                       % (e.is_a(), e.id(), _ifc_text(getattr(e, "Name", None)) or ""))
+                raise DataspatiumError("%s #%d %r is not %s: the site's place and the storeys' heights are the whole project's and change only by agreement with the person; %s the elements on it instead"
+                                       % (e.is_a(), e.id(), _ifc_text(getattr(e, "Name", None)) or "", done, verb))
             for x in self.with_fillings(e):
                 if all(x.id() != y.id() for y in moved):
                     moved.append(x)
         for e in moved:
             if not self.movable(e):
-                raise DataspatiumError("element %d has no local placement to move" % e.id())
-        d = (self.u(dx), self.u(dy), self.u(dz))
+                raise DataspatiumError("element %d has no local placement to %s" % (e.id(), verb))
+        return moved
+
+    def relocate(self, moved, place, verb):
+        """Move the elements of relocating by place(e, plane), each that is not placed in another of them, in the absolute matrix of
+        its plane (plane_of): a wall's joins undone first (unjoin, draw_out), so that join_walls makes them anew, and its spaces fitted
+        afterwards (moving_wall, fit_spaces). An opening that moves without its wall must stay within the wall's body."""
         for e in moved:
             if not any(y.id() != e.id() and self.placed_in(e, y) for y in moved):
                 if e.is_a("IfcWall"):
@@ -2388,7 +2420,7 @@ class _ChangeSet:
                     self.unjoin(e)
                     for end in (0, 1):
                         self.draw_out(e, end)
-                self.shift(e, self.plane_of(e), d)
+                place(e, self.plane_of(e))
             self.touch(e)
             for rel in getattr(e, "VoidsElements", None) or ():
                 self.touch(rel.RelatingBuildingElement)  # the host's net quantities
@@ -2399,9 +2431,230 @@ class _ChangeSet:
                     continue
                 why = self.opening_outside(o, wall)
                 if why:
-                    raise DataspatiumError("opening #%d %r would %s; move it within the wall with edit_element (offset, sill), or move the wall with it"
-                                           % (o.id(), _ifc_text(o.Name) or "", why))
+                    raise DataspatiumError("opening #%d %r would %s; move it within the wall with edit_element (offset, sill), or %s the wall with it"
+                                           % (o.id(), _ifc_text(o.Name) or "", why, verb))
                 self.slid.update(r.RelatedBuildingElement.id() for r in (getattr(o, "HasFillings", None) or ()))
+
+    # -- turning, mirroring and copying (1.11.0, phase 4 of modelling)
+    def op_rotate_elements(self, op):
+        """Turn elements by angle degrees, counter-clockwise seen from above, about the vertical line through about ([x, y] metres in
+        their storey's plane), as transform_elements moves them: a door or a window turns with its opening and its wall, what is
+        placed in another turned element follows it, the spatial structure is refused, a turned wall is joined anew and the spaces
+        along it fitted, and an opening that turns without its wall must stay within it (relocate). The placement is turned, so the
+        shape stays the element's own."""
+        angle = _cs_num(op, "angle", unit="degrees")
+        if not math.isfinite(angle) or abs(math.remainder(angle, 360.0)) < 1e-9:
+            raise DataspatiumError("angle is a whole turn: nothing would turn")
+        about = _cs_xy(op.get("about"), "about")
+        a, c = math.radians(angle), (self.u(about[0]), self.u(about[1]))
+        self.relocate(self.relocating(op, "turned", "turn"), lambda e, plane: self.turn(e, plane, c, a), "turn")
+
+    def turn(self, e, plane, centre, angle):
+        """Turn e's placement (movable) by angle (radians, counter-clockwise) about the vertical line through centre, a point (file
+        units) of the plane whose absolute matrix is `plane`, relative to the placement it is relative to."""
+        cos, sin = math.cos(angle), math.sin(angle)
+        cx, cy = centre
+        t = [[cos, sin, 0.0], [-sin, cos, 0.0], [0.0, 0.0, 1.0], [cx - cos * cx + sin * cy, cy - sin * cx - cos * cy, 0.0]]
+        pl = e.ObjectPlacement
+        world = _cs_compose(plane, _cs_compose(t, _cs_compose(_cs_invert(plane), _cs_placement(pl))))
+        self.set_local(pl, _cs_compose(_cs_invert(_cs_placement(pl.PlacementRelTo)), world))
+
+    def op_mirror_elements(self, op):
+        """Mirror elements in place in the vertical plane through the line from start to end ([x, y] metres in their storey's plane).
+        A wall of create_wall's form runs from the mirror image of its end to that of its start, so that its layers lie on the
+        mirrored side, with its openings, doors and windows where their mirror images lie along it (edit_wall); a slab of
+        create_slab's form and a space of create_spaces's form get their outlines mirrored. Doors and windows keep their types, whose
+        shapes are not mirrored, so a door opens to the side its type gives, which a note says. Any other element is turned so that
+        it lies as its mirror image would, its own shape not mirrored, with a note. A door, a window or an opening goes with its
+        wall, and the spatial structure is refused. Walls are joined anew and the spaces along them fitted."""
+        a = _cs_xy(op.get("start"), "start")
+        b = _cs_xy(op.get("end"), "end")
+        length = math.dist(a, b)
+        if length < 0.01:
+            raise DataspatiumError("start and end of the mirror line are the same point")
+        ux, uy = (b[0] - a[0]) / length, (b[1] - a[1]) / length
+        c2, s2 = ux * ux - uy * uy, 2.0 * ux * uy
+
+        def mirrored(p):  # a point of the storey's plane in metres
+            dx, dy = p[0] - a[0], p[1] - a[1]
+            return (round(a[0] + c2 * dx + s2 * dy, 9), round(a[1] + s2 * dx - c2 * dy, 9))
+        ax, ay = self.u(a[0]), self.u(a[1])
+        reflection = [[c2, s2, 0.0], [s2, -c2, 0.0], [0.0, 0.0, 1.0], [ax - c2 * ax - s2 * ay, ay - s2 * ax + c2 * ay, 0.0]]  # file units
+        group = []
+        for e in self.elements(op):
+            if e.is_a("IfcSpatialStructureElement") and not e.is_a("IfcSpace"):
+                raise DataspatiumError("%s #%d %r is not mirrored: the site's place and the storeys' heights are the whole project's and change only by agreement with the person; mirror the elements on it instead"
+                                       % (e.is_a(), e.id(), _ifc_text(getattr(e, "Name", None)) or ""))
+            for x in self.with_fillings(e):
+                if all(x.id() != y.id() for y in group):
+                    group.append(x)
+        ids = {e.id() for e in group}
+        for e in group:
+            if e.is_a("IfcOpeningElement") or e.is_a("IfcDoor") or e.is_a("IfcWindow"):
+                opening = e if e.is_a("IfcOpeningElement") else next((r.RelatingOpeningElement for r in (getattr(e, "FillsVoids", None) or ())), None)
+                host = next((r.RelatingBuildingElement for r in (getattr(opening, "VoidsElements", None) or ())), None) if opening is not None else None
+                if host is not None and host.id() not in ids:
+                    raise DataspatiumError("%s is mirrored with its wall: give wall #%d too, or move it along the wall with edit_element (offset)" % (self.element_label(e), host.id()))
+        for e in group:
+            if any(y.id() != e.id() and self.placed_in(e, y) for y in group) or e.is_a("IfcOpeningElement") or e.is_a("IfcDoor") or e.is_a("IfcWindow"):
+                continue  # it goes with its wall, or with what it is placed in
+            if e.is_a("IfcWall"):
+                f = self.wall_frame(e)
+                self.edit_wall(e, {"start": mirrored(f["end"]), "end": mirrored(f["start"])}, mirror=True)
+                if any(getattr(r.RelatedOpeningElement, "HasFillings", None) for r in (getattr(e, "HasOpenings", None) or ())):
+                    self.note_once("doors and windows keep their types, whose shapes are not mirrored: a mirrored door opens to the side its type gives")
+            elif self.edit_kind(e) == "slab":
+                f = self.slab_frame(e)
+                self.edit_slab(e, {"outline": [mirrored(p) for p in reversed(f["outline"])]})
+            elif e.is_a("IfcSpace") and self.space_body(e) is not None and self.space_storey(e) is not None:
+                self.mirror_space(e, _cs_placement(self.space_storey(e).ObjectPlacement), reflection)
+            else:
+                if not self.movable(e):
+                    raise DataspatiumError("element %d has no local placement to mirror" % e.id())
+                self.mirror_placement(e, self.plane_of(e), reflection)
+                self.note_once("%s is turned to lie as its mirror image would; its own shape is not mirrored" % self.element_label(e))
+            self.touch(e)
+
+    def mirror_placement(self, e, plane, reflection):
+        """Place e (movable, upright in its plane) where `reflection` (a matrix of the plane whose absolute matrix is `plane`) takes
+        it, turned so that its x axis lies along the mirror image of its x axis; the frame stays right-handed."""
+        pl = e.ObjectPlacement
+        local = _cs_compose(_cs_invert(plane), _cs_placement(pl))
+        if abs(local[2][2] - 1.0) > 1e-6:
+            raise DataspatiumError("%s does not stand upright in its storey, so it cannot be mirrored" % self.element_label(e))
+        x = _cs_unit(_cs_turn(reflection, local[0])[:2] + [0.0])
+        if x is None:
+            raise DataspatiumError("%s does not stand upright in its storey, so it cannot be mirrored" % self.element_label(e))
+        world = _cs_compose(plane, [x, [-x[1], x[0], 0.0], [0.0, 0.0, 1.0], _cs_at(reflection, local[3])])
+        self.set_local(pl, _cs_compose(_cs_invert(_cs_placement(pl.PlacementRelTo)), world))
+
+    def mirror_space(self, space, storey, reflection):
+        """Mirror a space of create_spaces's form (space_body) in its storey (absolute matrix `storey`): every corner of its profile
+        taken through `reflection` in the profile's own plane, the order reversed so that the outline keeps its sense."""
+        item, frame = self.space_body(space)
+        m = _cs_compose(_cs_invert(frame), _cs_compose(storey, _cs_compose(reflection, _cs_compose(_cs_invert(storey), frame))))
+        profile = self.own(item, "SweptArea")
+
+        def turned(curve):
+            pts = [[float(c) for c in p.Coordinates][:2] for p in curve.Points]
+            if len(pts) > 3 and math.dist(pts[0], pts[-1]) < 1e-9:
+                pts = pts[:-1]
+            return self.closed([tuple(round(v, 9) for v in _cs_at(m, (x, y, 0.0))[:2]) for x, y in reversed(pts)])
+        old = [profile.OuterCurve] + list(profile.InnerCurves or ())
+        profile.OuterCurve = turned(old[0])
+        if len(old) > 1:
+            profile.InnerCurves = [turned(c) for c in old[1:]]
+        for c in old:
+            self.drop(c)
+
+    def op_copy_elements(self, op):
+        """Copy elements (ids or refs) by dx, dy, dz metres in their storey's plane, as transform_elements would move them: each copy
+        with new GlobalIds, its own placement, shape, property sets and material usage, the same type, storey, groups and classes
+        (IfcOpenShell's copy_class, copy_product). A wall is copied with its openings, doors and windows, a whole (a roof, a stair,
+        a curtain wall) with its parts, a door or window with its opening in the same wall, where it must stay within the wall; a
+        space is copied too. Connections are not copied: walls are joined anew where they meet (join_walls) and spaces get their
+        boundaries anew. The spatial structure, types and anything but a product are refused. Each element given gets a ref to its
+        copy, in the order given; what is copied with it is listed as created too."""
+        dx, dy, dz = _cs_num(op, "dx", 0.0), _cs_num(op, "dy", 0.0), _cs_num(op, "dz", 0.0)
+        given, group = [], []
+        for e in self.elements(op):
+            if not e.is_a("IfcProduct") or (e.is_a("IfcSpatialStructureElement") and not e.is_a("IfcSpace")) or e.is_a("IfcSpatialZone") or e.is_a("IfcAnnotation") or e.is_a("IfcGrid"):
+                raise DataspatiumError("%s #%d %r is not copied: copy_elements copies elements and spaces, not the site, the building, the storeys, grids or types"
+                                       % (e.is_a(), e.id(), _ifc_text(getattr(e, "Name", None)) or ""))
+            if all(e.id() != y.id() for y in given):
+                given.append(e)
+            for x in self.with_fillings(e):
+                if all(x.id() != y.id() for y in group):
+                    group.append(x)
+        ids = {e.id() for e in group}
+        # What is placed in another one copied, and a door or a window of an opening copied, is copied with it.
+        tops = [e for e in group if not any(y.id() != e.id() and self.placed_in(e, y) for y in group)
+                and not any(r.RelatingOpeningElement.id() in ids for r in (getattr(e, "FillsVoids", None) or ()))]
+        for e in group:
+            if not self.movable(e):
+                raise DataspatiumError("element %d has no local placement to copy" % e.id())
+        if not (dx or dy or dz):
+            self.note_once("the copies lie where the elements they were copied from lie: move or mirror them next")
+        d = (self.u(dx), self.u(dy), self.u(dz))
+        top, copies = int(self.m.get_max_id() or 0), {}
+        for e in tops:
+            self.copy_product(e, copies)
+        if dx or dy or dz:
+            made = list(copies.values())
+            for new in made:
+                if not any(y.id() != new.id() and self.placed_in(new, y) for y in made):
+                    self.shift(new, self.plane_of(new), d)
+        for e in given:
+            new = copies.get(e.id())
+            if new is not None:
+                self.register(new, self.space_storey(new) if new.is_a("IfcSpace") else self.container(new))
+        known = {r["id"] for r in self.created}
+        for x in self.m.by_type("IfcProduct"):
+            if x.id() > top and x.id() not in known:
+                self.register(x, self.container(x), ref=False)
+        for new in copies.values():
+            if new.is_a("IfcWall"):
+                for end in (0, 1):
+                    self.draw_out(new, end)  # its ends reach its axis's again, and join_walls joins it where it meets other walls
+        for e in tops:
+            new = copies[e.id()]
+            if new.is_a("IfcOpeningElement"):
+                for wall in (r.RelatingBuildingElement for r in (getattr(new, "VoidsElements", None) or ())):
+                    why = self.opening_outside(new, wall)
+                    if why:
+                        raise DataspatiumError("the copy of opening #%d %r would %s; copy it to a place within the wall, or copy the wall with it"
+                                               % (e.id(), _ifc_text(e.Name) or "", why))
+                    self.touch(wall)  # the host's net quantities
+
+    def copy_product(self, e, copies):
+        """A copy of the product e (copy_class) with a copy of its shape (copy_deep, sharing the contexts and the types' maps), in
+        copies by e's id: the openings it holds that are filled (copy_class copies the others), with their doors and windows, and the
+        parts it aggregates, are copied with it and placed in the copy where they were placed in e. The connections copy_class gave
+        the copy (space boundaries, coverings, path connections) are removed, so that the app makes them anew where they hold."""
+        import ifcopenshell.api.root
+        import ifcopenshell.guid
+        import ifcopenshell.util.element as el
+        top = int(self.m.get_max_id() or 0)
+        new = ifcopenshell.api.root.copy_class(self.m, product=e)
+        copies[e.id()] = new
+        if getattr(e, "Representation", None) is not None:
+            new.Representation = el.copy_deep(self.m, e.Representation, exclude=["IfcGeometricRepresentationContext", "IfcRepresentationMap"])
+        for rel in list(self.m.get_inverse(new)):
+            if rel.id() > top and rel.is_a("IfcRelConnects") and not any(rel.is_a(c) for c in ("IfcRelContainedInSpatialStructure", "IfcRelReferencedInSpatialStructure", "IfcRelFillsElement", "IfcRelVoidsElement")):
+                self.m.remove(rel)
+        here = getattr(e, "ObjectPlacement", None)
+
+        def follow(x, nx):  # a copy placed in what x was placed in: the copy of e
+            if here is not None and getattr(x, "ObjectPlacement", None) is not None and x.ObjectPlacement.is_a("IfcLocalPlacement") \
+                    and x.ObjectPlacement.PlacementRelTo == here and nx.ObjectPlacement is not None:
+                nx.ObjectPlacement.PlacementRelTo = new.ObjectPlacement
+        for rel in list(getattr(e, "HasOpenings", None) or ()):
+            o = rel.RelatedOpeningElement
+            if not (o.is_a("IfcOpeningElement") and getattr(o, "HasFillings", None)):
+                continue  # copy_class copied it
+            no = self.copy_product(o, copies)
+            for vr in getattr(no, "VoidsElements", None) or ():
+                vr.RelatingBuildingElement = new
+            follow(o, no)
+        for fr in list(getattr(e, "HasFillings", None) or ()):  # an opening's doors and windows
+            f = fr.RelatedBuildingElement
+            nf = self.copy_product(f, copies)
+            follow(f, nf)
+            self.m.create_entity("IfcRelFillsElement", GlobalId=ifcopenshell.guid.new(), OwnerHistory=self.owner, RelatingOpeningElement=new, RelatedBuildingElement=nf)
+        for rel in list(getattr(e, "IsDecomposedBy", None) or ()):
+            if not rel.is_a("IfcRelAggregates"):
+                continue
+            parts = []
+            for p in list(rel.RelatedObjects):
+                if not p.is_a("IfcProduct"):
+                    continue
+                np_ = self.copy_product(p, copies)
+                rel.RelatedObjects = [x for x in rel.RelatedObjects if x != np_]  # copy_class put it in e's whole too
+                follow(p, np_)
+                parts.append(np_)
+            if parts:
+                self.m.create_entity("IfcRelAggregates", GlobalId=ifcopenshell.guid.new(), OwnerHistory=self.owner, RelatingObject=new, RelatedObjects=parts)
+        return new
 
     # -- moving and changing in place: placements, points and items that only the element uses
     @staticmethod
@@ -2949,13 +3202,14 @@ class _ChangeSet:
                 "start": (a[0] * s, a[1] * s), "end": (b[0] * s, b[1] * s), "z": a[2], "off": float(p.Position.Location.Coordinates[1]) - line[0][1],
                 "thickness": float(p.YDim) * s, "height": float(box.Depth) * s, "base": _cs_axes(box.Position)[3][2]}
 
-    def edit_wall(self, wall, op):
+    def edit_wall(self, wall, op, mirror=False):
         """edit_element on a wall (wall_frame). start and end place it at the new start along the new axis and draw its Axis and body
         anew from start to end; thickness and height size its body. Its openings keep their place along it when its direction stays the
         same, else their offset from its start, get its new thickness and must stay within it. A new type types it with the layers
         centred as create_wall lays them; a typed wall takes its thickness from its layers. Its joins are undone and made anew at the
         end (unjoin, join_walls), its openings are checked against its body once it is joined (check_openings), and the spaces along
-        it are fitted to the rooms the walls now enclose or noted (fit_spaces)."""
+        it are fitted to the rooms the walls now enclose or noted (fit_spaces). With mirror (mirror_elements, whose start and end are
+        the mirror images of the wall's end and start) its openings go where their mirror images lie along it."""
         s = self.scale
         f = self.wall_frame(wall)
         start = _cs_xy(op["start"], "start") if op.get("start") is not None else f["start"]
@@ -2965,7 +3219,7 @@ class _ChangeSet:
             raise DataspatiumError("start and end are the same point")
         thickness, typ = self.edit_thickness(wall, op, "wall", f["thickness"])
         height = _cs_num(op, "height", positive=True) if op.get("height") is not None else f["height"]
-        moving = math.dist(start, f["start"]) > 1e-9 or math.dist(end, f["end"]) > 1e-9
+        moving = mirror or math.dist(start, f["start"]) > 1e-9 or math.dist(end, f["end"]) > 1e-9  # mirrored onto its own line, its openings still move
         resizing = abs(thickness - f["thickness"]) > 1e-9
         line = f["line"]
         u = ((end[0] - start[0]) / length, (end[1] - start[1]) / length)
@@ -2986,7 +3240,11 @@ class _ChangeSet:
                 continue
             ox, oy, oz = ([float(c) for c in opl.RelativePlacement.Location.Coordinates] + [0.0, 0.0, 0.0])[:3]
             nx, ny = ox, oy
-            if moving and same:  # its place along the line stays
+            if moving and mirror:  # its box runs as far from the new start as it ran from the old end
+                sense = 1.0 if line[1][0] >= line[0][0] else -1.0
+                ends = sorted((sense * (line[1][0] - box[1]), sense * (line[1][0] - box[0])))
+                nx, ny = ends[0] + ox - box[0], oy - line[0][1]
+            elif moving and same:  # its place along the line stays
                 q = _cs_at(f["rel"], (ox, oy, oz))
                 nx, ny = (q[0] - self.u(start[0])) * u[0] + (q[1] - self.u(start[1])) * u[1], oy - line[0][1]
             elif moving:  # its offset from the start stays
@@ -4155,6 +4413,64 @@ class _ChangeSet:
         self.adopt(top)
         self.library_cite(t, lib, lt)
         self.register(t)
+
+    def op_lift_type(self, op):
+        """A type of another model (opened like a library, `library`) copied into this model, which is a library of types, keeping its
+        GlobalId so that the model it came from can take updates of it later (update_type), and declared to this library's
+        IfcProjectLibrary (project_library) instead of its project. No origin is written, since this library is where the type comes
+        from now, and the references to other libraries it came with are left out."""
+        import ifcopenshell.api.project
+        lib = self.library(op)
+        lt = self.library_type(lib, op.get("type"))
+        try:
+            held = self.m.by_guid(lt.GlobalId)
+        except Exception:
+            held = None
+        if held is not None:
+            raise DataspatiumError("this library holds %s %r (#%d) with the type's GlobalId already; update the type here with update_type, the model it came from named as its library"
+                                   % (held.is_a(), _ifc_text(getattr(held, "Name", None)), held.id()))
+        plib = self.project_library()
+        top = int(self.m.get_max_id() or 0)
+        t = ifcopenshell.api.project.append_asset(self.m, library=lib["file"], element=lt)
+        self.adopt(top)
+        for rel in list(getattr(t, "HasAssociations", None) or ()):
+            if rel.is_a("IfcRelAssociatesLibrary"):
+                ref = rel.RelatingLibrary
+                rest = [x for x in rel.RelatedObjects if x != t]
+                if rest:
+                    rel.RelatedObjects = rest
+                else:
+                    self.m.remove(rel)
+                self.drop_unused(ref)
+        for rel in list(getattr(t, "HasContext", None) or ()):
+            if rel.RelatingContext != plib:
+                rest = [x for x in rel.RelatedDefinitions if x != t]
+                if rest:
+                    rel.RelatedDefinitions = rest
+                else:
+                    self.m.remove(rel)
+        if not any(rel.RelatingContext == plib for rel in (getattr(t, "HasContext", None) or ())):
+            ifcopenshell.api.project.assign_declaration(self.m, definitions=[t], relating_context=plib)
+        self.register(t)
+
+    def project_library(self):
+        """The model's IfcProjectLibrary that a lifted type is declared to: its first (with a note when it has more), else a new one
+        named as the project and declared to it. IFC2X3 has none."""
+        if self.m.schema == "IFC2X3":
+            raise DataspatiumError("an IFC2X3 file has no project library (IfcProjectLibrary) to declare a type to")
+        libs = sorted(self.m.by_type("IfcProjectLibrary"), key=lambda x: x.id())
+        if libs:
+            if len(libs) > 1:
+                self.note_once("the library has %d project libraries; the type is declared to the first, %r" % (len(libs), _ifc_text(libs[0].Name) or ""))
+            return libs[0]
+        import ifcopenshell.api.project
+        projects = self.m.by_type("IfcProject")
+        if not projects:
+            raise DataspatiumError("the library has no project to declare a project library to")
+        plib = self.root("IfcProjectLibrary", _ifc_text(projects[0].Name) or "Types")
+        ifcopenshell.api.project.assign_declaration(self.m, definitions=[plib], relating_context=projects[0])
+        self.register(plib, ref=False)
+        return plib
 
     TYPE_ATTRIBUTES = ("Name", "Description", "ApplicableOccurrence", "Tag", "ElementType", "PredefinedType")
 

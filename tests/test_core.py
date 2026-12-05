@@ -856,6 +856,107 @@ class LibraryTest(unittest.TestCase):
                 self.assertIn(words, str(caught.exception))
 
 
+@unittest.skipUnless(HAS_IFCOPENSHELL, "needs IfcOpenShell")
+class CopyTurnMirrorTest(unittest.TestCase):
+    """copy_elements, rotate_elements, mirror_elements and lift_type (1.11.0)."""
+
+    @staticmethod
+    def house():
+        """A wall W1 from (0, 0) to (6, 0) with a door 1 m wide 1 m from its start (refs new-1 and new-2) and a slab S1 (new-3)."""
+        model = base_model()
+        cs = core.ChangeSet(model)
+        cs.apply([{"tool": "create_storeys_and_grid", "storeys": [{"name": "Plan 1", "elevation": 0}], "grid": None},
+                  {"tool": "create_wall", "storey": "Plan 1", "start": [0, 0], "end": [6, 0], "thickness": 0.2, "height": 3, "name": "W1"},
+                  {"tool": "create_opening", "wall_id": "new-1", "offset": 1, "width": 1, "height": 2.1, "sill": 0, "fill": "door", "name": "D1"},
+                  {"tool": "create_slab", "storey": "Plan 1", "outline": [[0, 0], [6, 0], [6, 4], [0, 4]], "thickness": 0.25, "name": "S1"}])
+        return model, cs
+
+    @staticmethod
+    def axis(cs, wall):
+        return [tuple(round(v, 6) for v in p) for p in core._topo_axis(wall, cs.scale)]
+
+    @staticmethod
+    def door_box(cs, wall):
+        """The door's opening along the wall, from the wall's start, in metres."""
+        o = wall.HasOpenings[0].RelatedOpeningElement
+        box = cs.opening_box(o, wall)
+        return round(box[0] * cs.scale, 6), round(box[1] * cs.scale, 6)
+
+    def test_copy(self):
+        model, cs = self.house()
+        wall = cs.refs["new-1"]
+        cs.apply([{"tool": "copy_elements", "ids": ["new-1"], "dx": 0, "dy": 5, "dz": None}])
+        copy = cs.refs["new-4"]
+        self.assertEqual(len(model.by_type("IfcWall")), 2)
+        self.assertNotEqual(copy.GlobalId, wall.GlobalId)
+        self.assertEqual(self.axis(cs, copy), [(0.0, 5.0), (6.0, 5.0)], "moved by dy")
+        self.assertEqual(self.axis(cs, wall), [(0.0, 0.0), (6.0, 0.0)], "the original stays")
+        self.assertEqual(len(model.by_type("IfcDoor")), 2, "its door with it")
+        self.assertEqual(self.door_box(cs, copy), (1.0, 2.0))
+        self.assertEqual(len(copy.HasOpenings[0].RelatedOpeningElement.HasFillings), 1)
+        self.assertEqual(cs.container(copy).Name, "Plan 1")
+        self.assertEqual(cs.findings()[1], 0, cs.findings()[0][:5])
+        # A door copied alone stays in its wall, and must fit there.
+        door = wall.HasOpenings[0].RelatedOpeningElement.HasFillings[0].RelatedBuildingElement
+        cs.apply([{"tool": "copy_elements", "ids": [door.GlobalId], "dx": 3, "dy": 0, "dz": 0}])
+        self.assertEqual(len(wall.HasOpenings), 2, "a second door in the same wall")
+        with self.assertRaises(core.ModelOpsError) as caught:
+            cs.apply([{"tool": "copy_elements", "ids": [door.GlobalId], "dx": 9, "dy": 0, "dz": 0}])
+        self.assertIn("within the wall", str(caught.exception))
+
+    def test_rotate(self):
+        model, cs = self.house()
+        wall, slab = cs.refs["new-1"], cs.refs["new-3"]
+        cs.apply([{"tool": "rotate_elements", "ids": ["new-1", "new-3"], "angle": 90, "about": [0, 0]}])
+        self.assertEqual(self.axis(cs, wall), [(0.0, 0.0), (0.0, 6.0)])
+        self.assertEqual(self.door_box(cs, wall), (1.0, 2.0), "the door along with its wall")
+        corners = sorted(tuple(round(v, 6) + 0.0 for v in p) for p in cs.slab_frame(slab)["outline"])
+        self.assertEqual(corners, [(-4.0, 0.0), (-4.0, 6.0), (0.0, 0.0), (0.0, 6.0)])
+        self.assertEqual(cs.findings()[1], 0, cs.findings()[0][:5])
+        with self.assertRaises(core.ModelOpsError):
+            cs.apply([{"tool": "rotate_elements", "ids": ["new-1"], "angle": 360, "about": [0, 0]}])
+
+    def test_mirror(self):
+        model, cs = self.house()
+        wall, slab = cs.refs["new-1"], cs.refs["new-3"]
+        guid = wall.GlobalId
+        # Across a line through the wall's middle at right angles: the wall stays, its door goes to the other end.
+        cs.apply([{"tool": "mirror_elements", "ids": ["new-1"], "start": [3, -1], "end": [3, 5]}])
+        self.assertEqual((wall.GlobalId, self.axis(cs, wall)), (guid, [(0.0, 0.0), (6.0, 0.0)]))
+        self.assertEqual(self.door_box(cs, wall), (4.0, 5.0))
+        # Across a line along it: it runs back from (6, 4) to (0, 4), its door 1 to 2 m from (0, 4) as before, 4 to 5 m from its start.
+        cs.apply([{"tool": "mirror_elements", "ids": ["new-1", "new-3"], "start": [0, 2], "end": [6, 2]}])
+        self.assertEqual(self.axis(cs, wall), [(6.0, 4.0), (0.0, 4.0)])
+        self.assertEqual(self.door_box(cs, wall), (1.0, 2.0))
+        corners = sorted(tuple(round(v, 6) + 0.0 for v in p) for p in cs.slab_frame(slab)["outline"])
+        self.assertEqual(corners, [(0.0, 0.0), (0.0, 4.0), (6.0, 0.0), (6.0, 4.0)], "the slab onto itself")
+        self.assertEqual(cs.findings()[1], 0, cs.findings()[0][:5])
+        door = wall.HasOpenings[0].RelatedOpeningElement.HasFillings[0].RelatedBuildingElement
+        with self.assertRaises(core.ModelOpsError) as caught:
+            cs.apply([{"tool": "mirror_elements", "ids": [door.GlobalId], "start": [0, 2], "end": [6, 2]}])
+        self.assertIn("with its wall", str(caught.exception))
+
+    def test_lift_type(self):
+        project = base_model()
+        core.ChangeSet(project).apply([{"tool": "define_type", "kind": "wall", "name": "YV-02", "predefined_type": None,
+                                        "layers": [{"material": "Concrete", "thickness": 0.2, "category": "concrete", "role": None}]}])
+        held = project.by_type("IfcWallType")[0]
+        library = base_model()
+        cs = core.ChangeSet(library, libraries={"Huset": {"file": project, "name": "Huset"}})
+        cs.apply([{"tool": "lift_type", "library": "Huset", "type": "YV-02"}])
+        t = cs.refs["new-1"]
+        self.assertEqual((t.GlobalId, t.Name), (held.GlobalId, "YV-02"))
+        plib = library.by_type("IfcProjectLibrary")
+        self.assertEqual(len(plib), 1, "a project library made")
+        self.assertEqual([r.RelatingContext for r in t.HasContext], list(plib), "the type declared to it")
+        self.assertEqual([r.RelatingContext for r in plib[0].HasContext], list(library.by_type("IfcProject")))
+        self.assertEqual(list(library.by_type("IfcLibraryReference")), [], "no origin")
+        self.assertEqual(cs.findings()[1], 0, cs.findings()[0][:5])
+        with self.assertRaises(core.ModelOpsError) as caught:
+            cs.apply([{"tool": "lift_type", "library": "Huset", "type": "YV-02"}])
+        self.assertIn("holds", str(caught.exception))
+
+
 def _is_guard(e):
     return core._ifc_is_guard(e)
 

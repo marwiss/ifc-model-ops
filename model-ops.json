@@ -1,5 +1,5 @@
 {
-  "catalogue": "1.6.0",
+  "catalogue": "1.7.0",
   "form": "dataspatium-tools/1",
   "ifcopenshell": {
     "tested": ["0.9.0.post1", "0.9.1"]
@@ -31,7 +31,7 @@
       "value": 500,
       "unit": "count",
       "applies": "both",
-      "where": "ids of set_properties, set_classification, assign, transform_elements, delete_elements, set_document and change_type; materials of set_classification and remove_classification"
+      "where": "ids of set_properties, set_classification, assign, transform_elements, rotate_elements, mirror_elements, copy_elements, delete_elements, set_document and change_type; materials of set_classification and remove_classification"
     },
     "max_parents": {
       "value": 16,
@@ -82,7 +82,7 @@
       "where": "set_document: name, identification and description"
     },
     "location_length": {"value": 2000, "unit": "characters", "applies": "both", "where": "set_document: location"},
-    "library_length": {"value": 2000, "unit": "characters", "applies": "core", "where": "append_type and update_type: library, the name of a library the host has opened"},
+    "library_length": {"value": 2000, "unit": "characters", "applies": "core", "where": "append_type, update_type and lift_type: library, the name of a library the host has opened"},
     "max_rooms": {"value": 200, "unit": "count", "applies": "both", "where": "create_spaces: rooms"},
     "min_outline_corners": {
       "value": 3,
@@ -3456,6 +3456,148 @@
         {
           "tool": {"confirm": true},
           "operation": {"tool": "purge_unused", "confirm": true}
+        }
+      ]
+    },
+    {
+      "name": "rotate_elements",
+      "since": "1.11.0",
+      "effect": "change",
+      "ref": "none",
+      "server": true,
+      "summary": "Turn elements about a vertical line in their storey's plane.",
+      "description": "Turn elements (ids or refs) by angle degrees, counter-clockwise seen from above, about the vertical line through about ([x, y] metres in their storey's plane), keeping their GlobalIds; their shapes are their own and only their placements turn. What goes along is as for transform_elements: a door or window turns with its opening and the opening with its doors and windows, and must stay within its wall, so turn the wall with them; a turned wall is joined anew with the walls it then meets, and the spaces along it follow the rooms the walls then enclose; the report names a space they no longer enclose. The site, the building and the storeys are never turned.",
+      "operation": {
+        "type": "object",
+        "description": "angle is not a whole turn.",
+        "properties": {
+          "tool": {"const": "rotate_elements"},
+          "ids": {"type": "array", "items": {"type": ["integer", "string"], "minimum": 1, "pattern": "^([0-9A-Za-z_$]{22}|new-[1-9][0-9]*)$"}, "minItems": 1, "maxItems": 500},
+          "angle": {"type": "number"},
+          "about": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}
+        },
+        "required": ["tool", "ids", "angle", "about"],
+        "additionalProperties": false
+      },
+      "tool": {
+        "type": "object",
+        "properties": {
+          "ids": {"type": "array", "items": {"type": ["integer", "string"]}},
+          "angle": {"type": "number"},
+          "about": {"type": "array", "items": {"type": "number"}}
+        }
+      },
+      "limits": ["max_ids"],
+      "examples": [
+        {
+          "tool": {"ids": ["new-10"], "angle": 45, "about": [6, 5]},
+          "operation": {"tool": "rotate_elements", "ids": ["new-10"], "angle": 45, "about": [6, 5]}
+        }
+      ]
+    },
+    {
+      "name": "mirror_elements",
+      "since": "1.11.0",
+      "effect": "change",
+      "ref": "none",
+      "server": true,
+      "summary": "Mirror elements in place across a line in their storey's plane.",
+      "description": "Mirror elements (ids or refs) in place, keeping their GlobalIds, in the vertical plane through the line from start to end ([x, y] metres in their storey's plane). A wall made as create_wall makes it then runs from the mirror image of its end to that of its start, so that its layers lie on the mirrored side, and its openings, doors and windows lie where their mirror images lie along it; a slab and a space made as create_slab and create_spaces make them get their outlines mirrored. A door or window keeps its type, whose shape is not mirrored, so it opens as its type does; a door, window or opening is mirrored only with its wall. Any other element, such as a column or a stair, is turned to lie as its mirror image would, its shape not mirrored, which a note says. Mirrored walls are joined anew, and the spaces along them follow the rooms. To keep the original as well, copy_elements first with dx, dy and dz 0 and mirror the copies. The site, the building and the storeys are never mirrored.",
+      "operation": {
+        "type": "object",
+        "description": "start and end are not the same point.",
+        "properties": {
+          "tool": {"const": "mirror_elements"},
+          "ids": {"type": "array", "items": {"type": ["integer", "string"], "minimum": 1, "pattern": "^([0-9A-Za-z_$]{22}|new-[1-9][0-9]*)$"}, "minItems": 1, "maxItems": 500},
+          "start": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+          "end": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}
+        },
+        "required": ["tool", "ids", "start", "end"],
+        "additionalProperties": false
+      },
+      "tool": {
+        "type": "object",
+        "properties": {
+          "ids": {"type": "array", "items": {"type": ["integer", "string"]}},
+          "start": {"type": "array", "items": {"type": "number"}},
+          "end": {"type": "array", "items": {"type": "number"}}
+        }
+      },
+      "limits": ["max_ids"],
+      "examples": [
+        {
+          "tool": {"ids": ["new-5"], "start": [0, 5], "end": [12, 5]},
+          "operation": {"tool": "mirror_elements", "ids": ["new-5"], "start": [0, 5], "end": [12, 5]}
+        }
+      ]
+    },
+    {
+      "name": "copy_elements",
+      "since": "1.11.0",
+      "effect": "create",
+      "ref": "per_item",
+      "server": true,
+      "summary": "Copy elements, moved by a displacement in their storey's plane.",
+      "description": "Copy elements (ids or refs) by dx, dy, dz metres in their storey's plane (null: 0), each copy with new GlobalIds, its own placement, shape and property sets and the same type, material, storey, classes and groups. A wall is copied with its openings, doors and windows, a whole (a roof, a stair, a curtain wall) with its parts, and a door or window with its opening in the same wall, where the copy must stay within the wall. Spaces can be copied too. Connections are made anew: copied walls are joined where they meet other walls, and spaces get their boundaries. Each element given gets a ref to its copy, in the order given, for later steps. With dx, dy and dz all 0 the copies lie on the originals, to be mirrored or turned next. The site, the building, the storeys, grids and types are never copied.",
+      "operation": {
+        "type": "object",
+        "properties": {
+          "tool": {"const": "copy_elements"},
+          "ids": {"type": "array", "items": {"type": ["integer", "string"], "minimum": 1, "pattern": "^([0-9A-Za-z_$]{22}|new-[1-9][0-9]*)$"}, "minItems": 1, "maxItems": 500},
+          "dx": {"type": "number"},
+          "dy": {"type": "number"},
+          "dz": {"type": "number"}
+        },
+        "required": ["tool", "ids", "dx", "dy", "dz"],
+        "additionalProperties": false
+      },
+      "tool": {
+        "type": "object",
+        "properties": {
+          "ids": {"type": "array", "items": {"type": ["integer", "string"]}},
+          "dx": {"type": ["number", "null"]},
+          "dy": {"type": ["number", "null"]},
+          "dz": {"type": ["number", "null"]}
+        }
+      },
+      "limits": ["max_ids"],
+      "examples": [
+        {
+          "tool": {"ids": ["new-10"], "dx": 3, "dy": null, "dz": null},
+          "operation": {"tool": "copy_elements", "ids": ["new-10"], "dx": 3, "dy": 0, "dz": 0}
+        }
+      ]
+    },
+    {
+      "name": "lift_type",
+      "since": "1.11.0",
+      "effect": "create",
+      "ref": "one",
+      "server": true,
+      "summary": "Lift a type of another model into this model, a library of types.",
+      "description": "When this model is a library of types: copy a type of another model (library, which the program applying the change set has opened like a library) into it, as append_type does, keeping its GlobalId so that the model it came from can take later versions of it with update_type. type is the type's GlobalId there, or its name when that is unique. The type is declared to this library's IfcProjectLibrary by an IfcRelDeclares, and the library gets one, named as its project, when it has none. No origin is written, since the library is where the type comes from now. A type the library holds already is refused: update it with update_type, the other model named as its library. IFC2X3 has no project library.",
+      "operation": {
+        "type": "object",
+        "properties": {
+          "tool": {"const": "lift_type"},
+          "library": {"type": "string", "maxLength": 2000, "pattern": "\\S"},
+          "type": {"type": "string", "maxLength": 200, "pattern": "\\S"}
+        },
+        "required": ["tool", "library", "type"],
+        "additionalProperties": false
+      },
+      "tool": {
+        "type": "object",
+        "properties": {
+          "library": {"type": "string"},
+          "type": {"type": "string"}
+        }
+      },
+      "limits": ["library_length", "text_length"],
+      "examples": [
+        {
+          "tool": {"library": "Huset", "type": "YV-02"},
+          "operation": {"tool": "lift_type", "library": "Huset", "type": "YV-02"}
         }
       ]
     }
