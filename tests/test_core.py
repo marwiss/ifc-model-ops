@@ -62,13 +62,30 @@ class CatalogueTest(unittest.TestCase):
 
 def base_model(schema="IFC4X3_ADD2"):
     """A new model as a client makes one: metres, the Model context with Body and Axis, a site and a building, no storey."""
+    import ifcopenshell.api.owner.settings as owner
+    import ifcopenshell.api.project
+
+    model = ifcopenshell.api.project.create_file(version=schema)
+    if schema == "IFC2X3":  # every IfcRoot has an owner history there, which names a made-up user and application
+        org = model.create_entity("IfcOrganization", Name="Example")
+        user = model.create_entity("IfcPersonAndOrganization", ThePerson=model.create_entity("IfcPerson", FamilyName="Example"), TheOrganization=org)
+        app = model.create_entity("IfcApplication", ApplicationDeveloper=org, Version="1", ApplicationFullName="Tests", ApplicationIdentifier="tests")
+        was = owner.get_user, owner.get_application
+        owner.get_user, owner.get_application = (lambda f: user), (lambda f: app)
+        try:
+            return _base_parts(model, schema)
+        finally:
+            owner.get_user, owner.get_application = was
+    return _base_parts(model, schema)
+
+
+def _base_parts(model, schema):
+    """base_model's project, units, contexts, site and building in a new file."""
     import ifcopenshell.api.aggregate
     import ifcopenshell.api.context
-    import ifcopenshell.api.project
     import ifcopenshell.api.root
     import ifcopenshell.api.unit
 
-    model = ifcopenshell.api.project.create_file(version=schema)
     project = ifcopenshell.api.root.create_entity(model, ifc_class="IfcProject", name="Project")
     units = [ifcopenshell.api.unit.add_si_unit(model, unit_type=kind) for kind in ("LENGTHUNIT", "AREAUNIT", "VOLUMEUNIT", "PLANEANGLEUNIT")]
     ifcopenshell.api.unit.assign_unit(model, units=units)
@@ -840,6 +857,31 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual([x.Name for x in model.by_type("IfcWallType")], ["YV-02"], "the unused type purged")
         self.assertEqual(len(model.by_type("IfcLibraryReference")), 0, "its origin with it")
         self.assertEqual(len(model.by_type("IfcMaterialLayerSet")), 1, "its layers with it")
+        self.assertEqual(cs.findings()[1], 0, cs.findings()[0][:5])
+
+    def test_ifc2x3(self):
+        """IFC2X3's IfcLibraryReference has only Location, ItemReference and Name, and its IfcLibraryInformation lists the reference
+        (1.12.1): the origin written so, updated to a newer version with the old information and its date gone, and purged."""
+        lib = self.library(schema="IFC2X3")
+        held = lib.by_type("IfcWallType")[0]
+        model = base_model("IFC2X3")
+        cs = core.ChangeSet(model, libraries={"Walls": {"file": lib, "uri": self.URI, "name": "Walls", "version": "2026-11", "date": "2026-11-30"}})
+        cs.apply([{"tool": "append_type", "library": "Walls", "type": "YV-01"}])
+        t = cs.refs["new-1"]
+        ref = next(r.RelatingLibrary for r in t.HasAssociations if r.is_a("IfcRelAssociatesLibrary"))
+        self.assertEqual((ref.Location, ref.ItemReference, ref.Name), (self.URI, held.GlobalId, "YV-01"), "its origin")
+        info = ref.ReferenceIntoLibrary[0]
+        date = info.VersionDate
+        self.assertEqual((info.Name, info.Version, list(info.LibraryReference)), ("Walls", "2026-11", [ref]), "the library listing it")
+        self.assertEqual((date.YearComponent, date.MonthComponent, date.DayComponent), (2026, 11, 30), "its date")
+        self.assertEqual(cs.findings()[1], 0, cs.findings()[0][:5])
+        cs.libraries = {"Walls": {"file": self.library(0.145, schema="IFC2X3", guid=t.GlobalId), "uri": self.URI, "name": "Walls", "version": "2026-12"}}
+        cs.apply([{"tool": "update_type", "id": t.GlobalId, "library": "Walls"}])
+        self.assertEqual([(x.Name, x.Version) for x in model.by_type("IfcLibraryInformation")], [("Walls", "2026-12")], "the newer version only")
+        self.assertEqual((len(model.by_type("IfcLibraryReference")), len(model.by_type("IfcCalendarDate"))), (1, 0), "the old reference and date gone")
+        self.assertEqual(cs.findings()[1], 0, cs.findings()[0][:5])
+        cs.apply([{"tool": "purge_unused", "confirm": True}])
+        self.assertEqual([len(model.by_type(c)) for c in ("IfcWallType", "IfcLibraryReference", "IfcLibraryInformation")], [0, 0, 0], "purged")
         self.assertEqual(cs.findings()[1], 0, cs.findings()[0][:5])
 
     def test_refused(self):

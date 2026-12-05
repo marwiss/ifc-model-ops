@@ -35,7 +35,7 @@ import sys
 import threading
 
 FORM = "dataspatium-tools/1"
-__version__ = "1.12.0"
+__version__ = "1.12.1"
 
 
 class ModelOpsError(Exception):
@@ -702,6 +702,10 @@ class _ChangeSet:
             changed in place, keeping its GlobalId: the geometry made anew in the type's Body map, which its doors and windows map,
             the lining and panel properties written anew, and the doors and windows kept flush with their wall's face
             (op_edit_fill_type, fill_type_facts); define_type's door and window geometry takes lining_thickness and frame_depth too.
+
+    Since 1.12.1 (catalogue 1.8.0), no new operation: a type's origin in IFC2X3 is that schema's IfcLibraryReference (Location,
+    ItemReference, Name) listed by its IfcLibraryInformation (library_reference, library_info, drop_unused), and purge_unused
+    skips the material sets IFC2X3 lacks.
     """
 
     CREATES = ("create_wall", "create_slab", "create_roof", "create_opening", "create_spaces", "define_type", "create_element", "append_type", "copy_elements", "lift_type")
@@ -2314,10 +2318,24 @@ class _ChangeSet:
             scale *= factor ** part.Exponent
         return scale
 
+    @staticmethod
+    def library_info(ref):
+        """The IfcLibraryInformation a library reference is of, or None: its ReferencedLibrary in IFC4 and IFC 4.3, and in IFC2X3, where
+        the reference has neither, the information that lists it in LibraryReference (the inverse ReferenceIntoLibrary)."""
+        info = getattr(ref, "ReferencedLibrary", None)
+        if info is None:
+            info = next(iter(getattr(ref, "ReferenceIntoLibrary", None) or ()), None)
+        return info if info is not None and info.is_a("IfcLibraryInformation") else None
+
+    @staticmethod
+    def library_code(ref):
+        """A library reference's identity in its library: Identification, ItemReference in IFC2X3."""
+        return getattr(ref, "Identification", None) or getattr(ref, "ItemReference", None) or None
+
     def library_of(self, ref):
         """The name of the library a reference is of: its IfcLibraryInformation's, else its Description (IFC 4.3's form)."""
-        info = getattr(ref, "ReferencedLibrary", None)
-        return str(info.Name or "") if info is not None and info.is_a("IfcLibraryInformation") else str(getattr(ref, "Description", None) or "")
+        info = self.library_info(ref)
+        return str(info.Name or "") if info is not None else str(getattr(ref, "Description", None) or "")
 
     def refer(self, mat, r):
         """A material's reference to a library's resource (op_set_material), made or reused, in place of its other reference of the
@@ -2340,39 +2358,58 @@ class _ChangeSet:
     def library_reference(self, r):
         """The IfcLibraryReference of a library's entry ({library, version, date, library_uri, uri, code, name}), made or the
         model's own of the same library, code, address (and name, without a code) reused; with an IfcLibraryInformation for the
-        version when the address does not name it, and always in IFC4, where IfcLibraryReference has no Description to name the
-        library in."""
+        version when the address does not name it, and always in IFC4 and IFC2X3, where IfcLibraryReference has no Description to
+        name the library in. IFC2X3's reference has only Location, ItemReference (the code) and Name, and its IfcLibraryInformation
+        (without a Location: the library's address is then the reference's when the entry has none of its own) lists its references
+        in LibraryReference, its date an IfcCalendarDate."""
+        x2 = self.m.schema == "IFC2X3"
         uri = r["uri"] or r["library_uri"]
-        info_needed = self.m.schema == "IFC4" or bool((r["version"] and r["version"] not in (uri or "")) or (r["date"] and not uri))
+        info_needed = self.m.schema in ("IFC4", "IFC2X3") or bool((r["version"] and r["version"] not in (uri or "")) or (r["date"] and not uri))
         when = (r["date"] + "T00:00:00") if r["date"] else None
         info = None
         if info_needed:
             info = next((x for x in self.m.by_type("IfcLibraryInformation") if str(x.Name or "") == r["library"]
-                         and (x.Version or None) == r["version"] and (x.Location or None) == r["library_uri"]), None)
+                         and (x.Version or None) == r["version"] and (x2 or (x.Location or None) == r["library_uri"])), None)
+            if x2 and when:
+                y, mo, d = (int(v) for v in r["date"].split("-"))
+                when = self.m.create_entity("IfcCalendarDate", DayComponent=d, MonthComponent=mo, YearComponent=y) if info is None or not info.VersionDate else None
             if info is None:
-                info = self.m.create_entity("IfcLibraryInformation", Name=r["library"], Version=r["version"], VersionDate=when, Location=r["library_uri"])
+                if x2:
+                    info = self.m.create_entity("IfcLibraryInformation", Name=r["library"], Version=r["version"], VersionDate=when)
+                else:
+                    info = self.m.create_entity("IfcLibraryInformation", Name=r["library"], Version=r["version"], VersionDate=when, Location=r["library_uri"])
             elif when and not info.VersionDate:
                 info.VersionDate = when
         description = None if info is not None else r["library"]
 
         def same(x):
-            return (self.library_of(x) == r["library"] and (getattr(x, "ReferencedLibrary", None) == info)
-                    and (x.Identification or None) == r["code"] and (x.Location or None) == uri
+            return (self.library_of(x) == r["library"] and self.library_info(x) == info
+                    and self.library_code(x) == r["code"] and (x.Location or None) == uri
                     and (r["code"] is not None or str(x.Name or "") == r["name"]))
         ref = next((x for x in self.m.by_type("IfcLibraryReference") if same(x)), None)
-        if ref is None:
+        if ref is None and x2:
+            ref = self.m.create_entity("IfcLibraryReference", Location=uri, ItemReference=r["code"], Name=r["name"])
+            info.LibraryReference = list(info.LibraryReference or ()) + [ref]
+        elif ref is None:
             ref = self.m.create_entity("IfcLibraryReference", Location=uri, Identification=r["code"], Name=r["name"],
                                        Description=description, ReferencedLibrary=info)
         return ref
 
     def drop_unused(self, ref):
-        """A library reference nothing uses any more, and then its IfcLibraryInformation when nothing uses that either."""
-        if self.m.get_total_inverses(ref):
+        """A library reference nothing uses any more, and then its IfcLibraryInformation when nothing uses that either (in IFC2X3 the
+        information's own list of its references is no use, and its date goes with it)."""
+        info = self.library_info(ref)
+        listed = info is not None and getattr(info, "LibraryReference", None) is not None
+        if self.m.get_total_inverses(ref) > (1 if listed else 0):
             return
-        info = getattr(ref, "ReferencedLibrary", None)
+        if listed:
+            info.LibraryReference = [x for x in info.LibraryReference if x != ref] or None
         self.m.remove(ref)
-        if info is not None and info.is_a("IfcLibraryInformation") and not self.m.get_total_inverses(info):
+        if info is not None and not self.m.get_total_inverses(info):
+            date = info.VersionDate if info.VersionDate is not None and not isinstance(info.VersionDate, str) else None
             self.m.remove(info)
+            if date is not None and not self.m.get_total_inverses(date):
+                self.m.remove(date)
 
     def stair_parts(self, e):
         """The flights (IfcStairFlight) and landings (IfcSlab LANDING) a stair aggregates; none for anything else."""
@@ -4739,7 +4776,11 @@ class _ChangeSet:
         own = ("IfcMaterialLayer", "IfcMaterialProfile", "IfcMaterialConstituent", "IfcMaterialProperties", "IfcMaterialDefinitionRepresentation", "IfcExternalReferenceRelationship")
 
         for cls in sets:
-            for x in list(self.m.by_type(cls)):
+            try:
+                found = list(self.m.by_type(cls))
+            except RuntimeError:  # IFC2X3 has no IfcMaterialProfileSet nor IfcMaterialConstituentSet
+                continue
+            for x in found:
                 if self.m.get_inverse(x) and any(not any(i.is_a(k) for k in own) for i in self.m.get_inverse(x)):
                     continue
                 if cls == "IfcMaterialList":
@@ -7104,9 +7145,9 @@ def facts(model, digits=3):
         for rel in getattr(m, "HasExternalReferences", None) or ():
             r = rel.RelatingReference
             if r.is_a("IfcLibraryReference"):
-                info = r.ReferencedLibrary if r.ReferencedLibrary is not None and r.ReferencedLibrary.is_a("IfcLibraryInformation") else None
-                refs.append({"library": info.Name if info is not None else r.Description, "version": info.Version if info is not None else None,
-                             "code": r.Identification, "name": r.Name, "uri": r.Location})
+                info = _ChangeSet.library_info(r)
+                refs.append({"library": info.Name if info is not None else getattr(r, "Description", None), "version": info.Version if info is not None else None,
+                             "code": _ChangeSet.library_code(r), "name": r.Name, "uri": r.Location})
         refs.sort(key=lambda x: tuple(str(x[k] or "") for k in ("library", "version", "code", "name", "uri")))
         materials.append({"material": m.Name, "category": getattr(m, "Category", None), "properties": dict(sorted(props.items())),
                           "references": refs})

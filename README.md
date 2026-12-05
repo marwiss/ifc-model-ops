@@ -61,9 +61,9 @@ for every program that models through them: buttons and the mouse, code and AI, 
   (installed as `ifc_model_ops.json` beside the module), which `ifc_model_ops.catalogue()` reads. It has no dependencies: install
   IfcOpenShell yourself (the core is tested with 0.9.0.post1 and 0.9.1). Lock a tag, for example with uv:
 
-      uv add "ifc-model-ops @ git+https://github.com/marwiss/ifc-model-ops@v1.12.0"
+      uv add "ifc-model-ops @ git+https://github.com/marwiss/ifc-model-ops@v1.12.1"
 
-  or with pip: `pip install "ifc-model-ops @ git+https://github.com/marwiss/ifc-model-ops@v1.12.0"`. The licence's attribution
+  or with pip: `pip install "ifc-model-ops @ git+https://github.com/marwiss/ifc-model-ops@v1.12.1"`. The licence's attribution
   (below) applies to every program that installs it.
 - **A material's class** (1.8.0, catalogue 1.4.0): `set_classification` and `remove_classification` take `materials`, the names
   of the model's materials, beside `ids` or instead of them. IfcRelAssociatesClassification relates no resource, and
@@ -103,6 +103,9 @@ for every program that models through them: buttons and the mouse, code and AI, 
   type's geometry is made anew in its Body representation map, so the doors and windows that map it change with it, its lining and
   panel properties are written anew (the standard sets in IFC 4.3), and the doors and windows stay flush with their wall's face.
   `ChangeSet.fill_type_facts` reads what a client shows of them.
+- **Libraries in IFC2X3** (1.12.1): `append_type` and `update_type` write a type's origin in IFC2X3's own form, an
+  IfcLibraryReference with Location, ItemReference and Name listed by its IfcLibraryInformation (LibraryReference, the date an
+  IfcCalendarDate), and `purge_unused` skips the material sets IFC2X3 does not have.
 - **Next:** the AI tools, constants and the operation reference generated from the catalogue.
 
 Check the catalogue and the core from the repository's root (Python 3.11 or later; the tests that apply operations need
