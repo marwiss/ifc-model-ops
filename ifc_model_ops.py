@@ -35,7 +35,7 @@ import sys
 import threading
 
 FORM = "dataspatium-tools/1"
-__version__ = "1.16.0"
+__version__ = "1.17.0"
 
 
 class ModelOpsError(Exception):
@@ -807,6 +807,12 @@ class _ChangeSet:
             point is its first): a top rail, posts at every corner and at most `spacing` apart, and with `panel` a panel that thick
             under the rail, all extruded solids of one body, with the path as its 'Axis', Pset_RailingCommon.Height and
             Qto_RailingBaseQuantities.Length (create_railing).
+
+    Since 1.17.0 (catalogue 1.13.0; phase 6: stairs that turn), two more fields:
+
+        create_element {ifc_class: IfcStair, ..., stair: {..., turn: left | right, first}}
+            a quarter-turn stair (QUARTER_TURN_STAIR): `first` risers up to a square landing as wide as the flights, then the rest
+            turning left or right, each flight an IfcStairFlight of its own (create_stair).
     """
 
     CREATES = ("create_wall", "create_slab", "create_roof", "create_opening", "create_spaces", "define_type", "create_element", "append_type", "copy_elements", "lift_type")
@@ -5247,6 +5253,9 @@ class _ChangeSet:
         `at` and z, rising in the direction of rotation, that aggregates one sloped IfcStairFlight STRAIGHT (flight_solid) with its
         number of risers and treads, riser height and tread length as attributes and in Pset_StairFlightCommon, and with a landing
         an IfcSlab LANDING at the top: the flight's width, `landing` metres long, its top at the stair's height and as thick as the
+        flight. With turn (1.17.0) it is a quarter-turn stair (QUARTER_TURN_STAIR): its first `first` risers (half, rounded down, when
+        not given; at least two in each flight) rise to a square landing as wide as the flights, its top at their height, and the
+        rest rise from the landing's left or right side, turned a quarter that way; the top landing, if any, follows the second
         flight. The parts get no refs, and their base quantities follow (qto_flight, qto_slab); a railing is create_element's part_of
         the stair."""
         import ifcopenshell.api.aggregate
@@ -5270,9 +5279,23 @@ class _ChangeSet:
         if t < h - 1e-9:
             raise DataspatiumError("stair.thickness (%g m, the waist at right angles to the slope) must be at least the riser height (%g m)" % (t, h))
         landing = None if st.get("landing") is None else _cs_num(st, "landing", positive=True)
-        value = str(op.get("predefined_type") or "").strip().upper() or "STRAIGHT_RUN_STAIR"
-        if value != "STRAIGHT_RUN_STAIR":
-            raise DataspatiumError("create_element makes straight stairs of one flight: predefined_type STRAIGHT_RUN_STAIR or null")
+        turn = str(st.get("turn") or "").strip().lower() or None
+        if turn not in (None, "left", "right"):
+            raise DataspatiumError("stair.turn must be left, right or null (straight)")
+        first = st.get("first")
+        if turn is None and first is not None:
+            raise DataspatiumError("stair.first is the risers before the turn; leave it null for a straight stair")
+        if turn is not None:
+            if first is None:
+                first = n // 2
+            if isinstance(first, float) and first.is_integer():
+                first = int(first)
+            if not isinstance(first, int) or isinstance(first, bool) or not 2 <= first <= n - 2:
+                raise DataspatiumError("stair.first must be a whole number from 2 to %d, so that each flight has at least two risers" % (n - 2))
+        straight = "STRAIGHT_RUN_STAIR" if turn is None else "QUARTER_TURN_STAIR"
+        value = str(op.get("predefined_type") or "").strip().upper() or straight
+        if value != straight:
+            raise DataspatiumError("create_element makes straight stairs of one flight and, with stair.turn, quarter-turn stairs of two: predefined_type %s or null" % straight)
         storey = self.storey(op.get("storey"))
         x, y = _cs_xy(op.get("at"), "at")
         z = _cs_num(op, "z", 0.0)
@@ -5291,27 +5314,45 @@ class _ChangeSet:
             self.element_predefined(stair, typ, value if typ is None or str(getattr(typ, "PredefinedType", None) or "NOTDEFINED") == "NOTDEFINED" else None)
         self.contain(stair, storey)
         self.register(stair, storey)
-        flight = self.root("IfcStairFlight", "%s 1" % name)
-        flight.ObjectPlacement = self.placement(stair.ObjectPlacement, 0, 0, 0)
-        flight.Representation = self.shape(self.flight_solid(n, h, g, width, t))
-        self.predefined(flight, "STRAIGHT")
         # IFC4 deprecates the flight's own counts and measures (buildingSMART's rule IFC102); Pset_StairFlightCommon below has them.
         names = {d.name() for d in self.check_class("IfcStairFlight").all_attributes()} if self.m.schema == "IFC2X3" else set()
-        for key, v in (("NumberOfRisers", n), ("NumberOfRiser", n), ("NumberOfTreads", n - 1), ("RiserHeight", self.u(h)), ("TreadLength", self.u(g))):
-            if key in names:
-                setattr(flight, key, v)
-        parts = [flight]
-        if landing is not None:
-            slab = self.root("IfcSlab", "%s 2" % name)
-            slab.ObjectPlacement = self.placement(stair.ObjectPlacement, 0, 0, 0)
-            slab.Representation = self.box(self.u(landing), self.u(width), self.u(t), self.u((n - 1) * g), -self.u(width) / 2.0, self.u(n * h - t))
+        parts, flights = [], []
+        def add_flight(k, x0, y0, z0, dx, dy):
+            """A flight of k risers from its first riser's foot at (x0, y0, z0) in the stair's coordinates, rising along (dx, dy)."""
+            flight = self.root("IfcStairFlight", "%s %d" % (name, len(parts) + 1))
+            flight.ObjectPlacement = self.placement(stair.ObjectPlacement, self.u(x0), self.u(y0), self.u(z0), dx, dy)
+            flight.Representation = self.shape(self.flight_solid(k, h, g, width, t))
+            self.predefined(flight, "STRAIGHT")
+            for key, v in (("NumberOfRisers", k), ("NumberOfRiser", k), ("NumberOfTreads", k - 1), ("RiserHeight", self.u(h)), ("TreadLength", self.u(g))):
+                if key in names:
+                    setattr(flight, key, v)
+            parts.append(flight)
+            flights.append((flight, k))
+        def add_landing(length, x0, y0, z_top, dx=1.0, dy=0.0):
+            """A landing `length` along (dx, dy) and the flights' width across, from the middle of its near edge at (x0, y0), its top at z_top."""
+            slab = self.root("IfcSlab", "%s %d" % (name, len(parts) + 1))
+            slab.ObjectPlacement = self.placement(stair.ObjectPlacement, self.u(x0), self.u(y0), 0, dx, dy)
+            slab.Representation = self.box(self.u(length), self.u(width), self.u(t), 0.0, -self.u(width) / 2.0, self.u(z_top - t))
             self.predefined(slab, "LANDING")
             parts.append(slab)
+        if turn is None:
+            add_flight(n, 0, 0, 0, 1.0, 0.0)
+            top = ((n - 1) * g, 0.0, 1.0, 0.0)
+        else:
+            run = (first - 1) * g  # the first flight's last riser is the turning landing's front edge
+            add_flight(first, 0, 0, 0, 1.0, 0.0)
+            add_landing(width, run, 0.0, first * h)
+            side = 1.0 if turn == "left" else -1.0
+            add_flight(n - first, run + width / 2.0, side * width / 2.0, first * h, 0.0, side)
+            top = (run + width / 2.0, side * (width / 2.0 + (n - first - 1) * g), 0.0, side)
+        if landing is not None:
+            add_landing(landing, top[0], top[1], n * h, top[2], top[3])
         ifcopenshell.api.aggregate.assign_object(self.m, products=parts, relating_object=stair)
         for part in parts:
             self.register(part, storey, ref=False)
-        pset = ifcopenshell.api.pset.add_pset(self.m, product=flight, name="Pset_StairFlightCommon")
-        ifcopenshell.api.pset.edit_pset(self.m, pset=pset, properties={"NumberOfRiser": n, "NumberOfTreads": n - 1, "RiserHeight": self.u(h), "TreadLength": self.u(g)})
+        for flight, k in flights:
+            pset = ifcopenshell.api.pset.add_pset(self.m, product=flight, name="Pset_StairFlightCommon")
+            ifcopenshell.api.pset.edit_pset(self.m, pset=pset, properties={"NumberOfRiser": k, "NumberOfTreads": k - 1, "RiserHeight": self.u(h), "TreadLength": self.u(g)})
         if typ is not None:
             self.relate_type(stair, typ)
 
