@@ -17,9 +17,9 @@ for every program that models through them: buttons and the mouse, code and AI, 
 
 ## Status
 
-- **The catalogue** is `model-ops.json`, version 1.8.0, with the 16 operations of `dataspatium-tools/1` as
+- **The catalogue** is `model-ops.json`, version 1.9.0, with the 16 operations of `dataspatium-tools/1` as
   [Dataspatium](https://github.com/marwiss/Dataspatium), the browser client, and [Dataregium](https://github.com/marwiss/Dataregium),
-  the OpenCDE server, applied them when it began, `set_material` since 1.1.0, `remove_classification` since 1.2.0 `set_classification`'s `parents` since 1.3.0, its `materials` since 1.4.0, `set_document` since 1.5.0, `append_type`, `update_type`, `change_type` and `purge_unused` since 1.6.0, `rotate_elements`, `mirror_elements`, `copy_elements` and `lift_type` since 1.7.0, and `edit_fill_type` since 1.8.0. Each operation has the schema of the operation in a change set, the schema of the AI tool's
+  the OpenCDE server, applied them when it began, `set_material` since 1.1.0, `remove_classification` since 1.2.0 `set_classification`'s `parents` since 1.3.0, its `materials` since 1.4.0, `set_document` since 1.5.0, `append_type`, `update_type`, `change_type` and `purge_unused` since 1.6.0, `rotate_elements`, `mirror_elements`, `copy_elements` and `lift_type` since 1.7.0, `edit_fill_type` since 1.8.0, and `create_element`'s IfcRamp and `ramp` since 1.9.0. Each operation has the schema of the operation in a change set, the schema of the AI tool's
   arguments beside it, the limits and value lists it is checked against, and examples made by running the client's own code.
 - **The core** is `ifc_model_ops.py`: the change set (`ChangeSet`), the topology of the walls (`topology`) and the guard of the
   STEP ids, moved here from Dataspatium's `python/dataspatium.py`. It checks the catalogue's limits itself, so a client that skips
@@ -61,9 +61,9 @@ for every program that models through them: buttons and the mouse, code and AI, 
   (installed as `ifc_model_ops.json` beside the module), which `ifc_model_ops.catalogue()` reads. It has no dependencies: install
   IfcOpenShell yourself (the core is tested with 0.9.0.post1 and 0.9.1). Lock a tag, for example with uv:
 
-      uv add "ifc-model-ops @ git+https://github.com/marwiss/ifc-model-ops@v1.12.1"
+      uv add "ifc-model-ops @ git+https://github.com/marwiss/ifc-model-ops@v1.13.0"
 
-  or with pip: `pip install "ifc-model-ops @ git+https://github.com/marwiss/ifc-model-ops@v1.12.1"`. The licence's attribution
+  or with pip: `pip install "ifc-model-ops @ git+https://github.com/marwiss/ifc-model-ops@v1.13.0"`. The licence's attribution
   (below) applies to every program that installs it.
 - **A material's class** (1.8.0, catalogue 1.4.0): `set_classification` and `remove_classification` take `materials`, the names
   of the model's materials, beside `ids` or instead of them. IfcRelAssociatesClassification relates no resource, and
@@ -106,6 +106,10 @@ for every program that models through them: buttons and the mouse, code and AI, 
 - **Libraries in IFC2X3** (1.12.1): `append_type` and `update_type` write a type's origin in IFC2X3's own form, an
   IfcLibraryReference with Location, ItemReference and Name listed by its IfcLibraryInformation (LibraryReference, the date an
   IfcCalendarDate), and `purge_unused` skips the material sets IFC2X3 does not have.
+- **Ramps** (1.13.0, catalogue 1.9.0): `create_element` makes an IfcRamp, a straight ramp of one sloped IfcRampFlight with
+  `ramp` {length, rise, width, thickness, landing}, its slope and clear width in Pset_RampFlightCommon, its volumes in
+  Qto_RampFlightBaseQuantities and a landing at the top as a stair's. The core states the slope; whether it is allowed is for the
+  checks.
 - **Next:** the AI tools, constants and the operation reference generated from the catalogue.
 
 Check the catalogue and the core from the repository's root (Python 3.11 or later; the tests that apply operations need

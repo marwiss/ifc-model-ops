@@ -35,7 +35,7 @@ import sys
 import threading
 
 FORM = "dataspatium-tools/1"
-__version__ = "1.12.1"
+__version__ = "1.13.0"
 
 
 class ModelOpsError(Exception):
@@ -706,6 +706,17 @@ class _ChangeSet:
     Since 1.12.1 (catalogue 1.8.0), no new operation: a type's origin in IFC2X3 is that schema's IfcLibraryReference (Location,
     ItemReference, Name) listed by its IfcLibraryInformation (library_reference, library_info, drop_unused), and purge_unused
     skips the material sets IFC2X3 lacks.
+
+    Since 1.13.0 (catalogue 1.9.0; Dataspatium's PLAN 28 step 3, phase 6 of modelling: more building elements), one new class:
+
+        create_element {ifc_class: IfcRamp, ..., ramp: {length, rise, width, thickness, landing}}
+            a straight ramp (STRAIGHT_RUN_RAMP; ShapeType in IFC2X3) with a ref, contained in the storey at `at` and z, rising in the
+            direction of rotation, that aggregates one sloped IfcRampFlight (STRAIGHT in IFC4 and later; ramp_solid) `length` metres
+            long on the plan and `rise` metres high, `width` (null: 1.2) wide and `thickness` (null: 0.2) thick at right angles to
+            the slope, with Pset_RampFlightCommon (Slope, ClearWidth) and Qto_RampFlightBaseQuantities, and with a landing an IfcSlab
+            LANDING at the top as a stair's. shape and stair are null, and the rise is less than the length (steeper is a stair).
+            The core states the slope and leaves the rules on it (such as BFS 2024:12, at most 1:12) to the checks (create_ramp).
+            set_material gives a ramp's flight and landing the material as a stair's (stair_parts).
     """
 
     CREATES = ("create_wall", "create_slab", "create_roof", "create_opening", "create_spaces", "define_type", "create_element", "append_type", "copy_elements", "lift_type")
@@ -2412,13 +2423,14 @@ class _ChangeSet:
                 self.m.remove(date)
 
     def stair_parts(self, e):
-        """The flights (IfcStairFlight) and landings (IfcSlab LANDING) a stair aggregates; none for anything else."""
-        if not e.is_a("IfcStair"):
+        """The flights (IfcStairFlight, IfcRampFlight) and landings (IfcSlab LANDING) a stair or a ramp aggregates; none for
+        anything else."""
+        if not (e.is_a("IfcStair") or e.is_a("IfcRamp")):
             return []
         out = []
         for rel in getattr(e, "IsDecomposedBy", None) or []:
             for part in rel.RelatedObjects or []:
-                if part.is_a("IfcStairFlight") or (part.is_a("IfcSlab") and str(getattr(part, "PredefinedType", "") or "") == "LANDING"):
+                if part.is_a("IfcStairFlight") or part.is_a("IfcRampFlight") or (part.is_a("IfcSlab") and str(getattr(part, "PredefinedType", "") or "") == "LANDING"):
                     out.append(part)
         return out
 
@@ -4089,7 +4101,7 @@ class _ChangeSet:
     # The classes create_element makes; IfcFurniture is IfcFurnishingElement in IFC2X3, IfcStair is a straight stair and
     # IfcCurtainWall a glass façade of panels between mullions and transoms.
     ELEMENT_CLASSES = ("IfcColumn", "IfcBeam", "IfcMember", "IfcFooting", "IfcPile", "IfcCovering", "IfcRailing", "IfcChimney",
-                       "IfcShadingDevice", "IfcSanitaryTerminal", "IfcFurniture", "IfcFurnishingElement", "IfcStair", "IfcCurtainWall")
+                       "IfcShadingDevice", "IfcSanitaryTerminal", "IfcFurniture", "IfcFurnishingElement", "IfcStair", "IfcCurtainWall", "IfcRamp")
     ELEMENT_TYPE_KINDS = {"column": ("IfcColumnType", "COLUMN"), "beam": ("IfcBeamType", "BEAM"), "footing": ("IfcFootingType", "NOTDEFINED"),
                           "railing": ("IfcRailingType", "NOTDEFINED"), "door": ("IfcDoorType", "DOOR"), "window": ("IfcWindowType", "WINDOW"),
                           "curtain_wall": ("IfcCurtainWallType", "NOTDEFINED")}
@@ -4104,6 +4116,7 @@ class _ChangeSet:
     PANEL_X = 0.025  # from the lining's side to the panel or frame
     THRESHOLD = 0.025  # a door's threshold, high
     MAX_RISERS = 60
+    MAX_RAMP_LENGTH = 100  # metres on the plan
 
     def make(self, ifc_class, **values):
         """An entity with the attributes the file's schema gives its class; the others, and those given as None, are left out."""
@@ -4808,11 +4821,16 @@ class _ChangeSet:
         rotation (element_placement), and contained in the storey, or for a part (part_of) aggregated in its whole and on the whole's
         storey, never both; a covering with a host is, in IFC4 and later, a part of that element (IfcRelAggregates) or contained in
         that space, and only in IFC2X3 gets IfcRelCoversBldgElements or IfcRelCoversSpaces (cover); and a type gets its
-        IfcRelDefinesByType (relate_type). IfcStair goes to create_stair, IfcCurtainWall to create_curtain_wall."""
+        IfcRelDefinesByType (relate_type). IfcStair goes to create_stair, IfcRamp to create_ramp, IfcCurtainWall to
+        create_curtain_wall."""
         import ifcopenshell.api.aggregate
         cls = self.element_class(op.get("ifc_class"))
+        if op.get("ramp") is not None and cls != "IfcRamp":
+            raise DataspatiumError("ramp is for IfcRamp; %s takes %s" % (cls, "stair" if cls == "IfcStair" else "curtain" if cls == "IfcCurtainWall" else "shape"))
         if cls == "IfcStair":
             return self.create_stair(op)
+        if cls == "IfcRamp":
+            return self.create_ramp(op)
         if cls == "IfcCurtainWall":
             return self.create_curtain_wall(op)
         if op.get("stair") is not None:
@@ -5087,6 +5105,87 @@ class _ChangeSet:
         ifcopenshell.api.pset.edit_pset(self.m, pset=pset, properties={"NumberOfRiser": n, "NumberOfTreads": n - 1, "RiserHeight": self.u(h), "TreadLength": self.u(g)})
         if typ is not None:
             self.relate_type(stair, typ)
+
+    def create_ramp(self, op):
+        """create_element's IfcRamp: a straight ramp (STRAIGHT_RUN_RAMP; ShapeType in IFC2X3) with a ref, contained in the storey at
+        `at` and z, rising in the direction of rotation, that aggregates one sloped IfcRampFlight (STRAIGHT in IFC4 and later;
+        ramp_solid) with Pset_RampFlightCommon (Slope in the file's angle unit, ClearWidth), and with a landing an IfcSlab LANDING at
+        the top: the flight's width, `landing` metres long, its top at the ramp's rise and as thick as the flight. The parts get no
+        refs, and the flight's base quantities follow (qto_flight). The core states the slope; whether it is allowed is the checks'."""
+        import ifcopenshell.api.aggregate
+        import ifcopenshell.api.pset
+        if op.get("shape") is not None or op.get("stair") is not None:
+            raise DataspatiumError("an IfcRamp takes ramp, not shape or stair")
+        if op.get("part_of") not in (None, "") or op.get("host") not in (None, ""):
+            raise DataspatiumError("a ramp is not part_of another element and covers nothing, so part_of and host must be null")
+        rp = op.get("ramp")
+        if not isinstance(rp, dict):
+            raise DataspatiumError("an IfcRamp needs ramp: {length, rise, width, thickness, landing}")
+        length = _cs_num(rp, "length", positive=True)
+        rise = _cs_num(rp, "rise", positive=True)
+        if length > self.MAX_RAMP_LENGTH:
+            raise DataspatiumError("ramp.length is at most %g m on the plan, not %g" % (self.MAX_RAMP_LENGTH, length))
+        if rise >= length:
+            raise DataspatiumError("ramp.rise (%g m) must be less than its length (%g m): a steeper way up is a stair" % (rise, length))
+        width = _cs_num(rp, "width", 1.2, positive=True)
+        t = _cs_num(rp, "thickness", 0.2, positive=True)
+        landing = None if rp.get("landing") is None else _cs_num(rp, "landing", positive=True)
+        value = str(op.get("predefined_type") or "").strip().upper() or "STRAIGHT_RUN_RAMP"
+        if value != "STRAIGHT_RUN_RAMP":
+            raise DataspatiumError("create_element makes straight ramps of one flight: predefined_type STRAIGHT_RUN_RAMP or null")
+        storey = self.storey(op.get("storey"))
+        x, y = _cs_xy(op.get("at"), "at")
+        z = _cs_num(op, "z", 0.0)
+        a = math.radians(_cs_num(op, "rotation", 0.0, unit="degrees"))
+        typ = self.element_type(op, "IfcRamp")
+        name = str(op.get("name") or "").strip()[:255] or "Ramp"
+        ramp = self.root("IfcRamp", name)
+        object_type = str(op.get("object_type") or "").strip()[:255]
+        if object_type:
+            ramp.ObjectType = object_type
+        ramp.ObjectPlacement = self.placement(storey.ObjectPlacement, self.u(x), self.u(y), self.u(z), round(math.cos(a), 12) + 0.0, round(math.sin(a), 12) + 0.0)
+        if self.m.schema == "IFC2X3":
+            if self.check_enum(ramp, value, "ShapeType"):
+                ramp.ShapeType = value
+        else:
+            self.element_predefined(ramp, typ, value if typ is None or str(getattr(typ, "PredefinedType", None) or "NOTDEFINED") == "NOTDEFINED" else None)
+        self.contain(ramp, storey)
+        self.register(ramp, storey)
+        flight = self.root("IfcRampFlight", "%s 1" % name)
+        flight.ObjectPlacement = self.placement(ramp.ObjectPlacement, 0, 0, 0)
+        flight.Representation = self.shape(self.ramp_solid(length, rise, width, t))
+        if self.m.schema != "IFC2X3":
+            self.predefined(flight, "STRAIGHT")
+        parts = [flight]
+        if landing is not None:
+            slab = self.root("IfcSlab", "%s 2" % name)
+            slab.ObjectPlacement = self.placement(ramp.ObjectPlacement, 0, 0, 0)
+            slab.Representation = self.box(self.u(landing), self.u(width), self.u(t), self.u(length), -self.u(width) / 2.0, self.u(rise - t))
+            self.predefined(slab, "LANDING")
+            parts.append(slab)
+        ifcopenshell.api.aggregate.assign_object(self.m, products=parts, relating_object=ramp)
+        for part in parts:
+            self.register(part, storey, ref=False)
+        pset = ifcopenshell.api.pset.add_pset(self.m, product=flight, name="Pset_RampFlightCommon")
+        slope = math.atan2(rise, length) / self.unit_scale("PLANEANGLEUNIT")
+        ifcopenshell.api.pset.edit_pset(self.m, pset=pset, properties={"Slope": round(slope, 9), "ClearWidth": self.u(width)})
+        if typ is not None:
+            self.relate_type(ramp, typ)
+
+    def ramp_solid(self, length, rise, width, t):
+        """A straight ramp's flight in its ramp's coordinates (metres in, file units out): its outline in the vertical plane of the
+        walking line, x the run and z the rise from the foot at (0, 0) to the top at (length, rise), extruded across the width
+        centred on that line. Its underside runs parallel to the walking surface, t below it at right angles, and meets the floor;
+        a short, thick flight is one wedge."""
+        drop = t * math.hypot(length, rise) / length  # the thickness measured vertically
+        if rise - drop <= 1e-9:
+            pts = [(0.0, 0.0), (length, rise), (length, 0.0)]
+        else:
+            pts = [(0.0, 0.0), (length, rise), (length, rise - drop), (drop * length / rise, 0.0)]
+        u = self.u
+        profile = self.m.createIfcArbitraryClosedProfileDef("AREA", None, self.closed([(u(px), u(pz)) for px, pz in pts]))
+        position = self.m.createIfcAxis2Placement3D(self.point(0.0, u(width) / 2.0, 0.0), self.direction(0, -1, 0), self.direction(1, 0, 0))
+        return self.m.createIfcExtrudedAreaSolid(profile, position, self.direction(0, 0, 1), u(width))
 
     def flight_solid(self, n, h, g, width, t):
         """A straight flight in its stair's coordinates (metres in, file units out): the steps' profile in the vertical plane of the
@@ -5649,7 +5748,8 @@ class _ChangeSet:
                   ("IfcWindow", "Qto_WindowBaseQuantities", "qto_filling"), ("IfcCurtainWall", "Qto_CurtainWallQuantities", "qto_curtain_wall"),
                   ("IfcColumn", "Qto_ColumnBaseQuantities", "qto_profile"), ("IfcBeam", "Qto_BeamBaseQuantities", "qto_profile"),
                   ("IfcMember", "Qto_MemberBaseQuantities", "qto_profile"), ("IfcPlate", "Qto_PlateBaseQuantities", "qto_plate"),
-                  ("IfcFooting", "Qto_FootingBaseQuantities", "qto_footing"), ("IfcStairFlight", "Qto_StairFlightBaseQuantities", "qto_flight"))
+                  ("IfcFooting", "Qto_FootingBaseQuantities", "qto_footing"), ("IfcStairFlight", "Qto_StairFlightBaseQuantities", "qto_flight"),
+                  ("IfcRampFlight", "Qto_RampFlightBaseQuantities", "qto_flight"))
 
     def base_quantities(self):
         """The base quantities of the walls, slabs, roofs, doors, windows, curtain walls, columns, beams, members, plates, footings and
