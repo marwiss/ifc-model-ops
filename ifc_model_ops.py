@@ -35,7 +35,7 @@ import sys
 import threading
 
 FORM = "dataspatium-tools/1"
-__version__ = "1.20.0"
+__version__ = "1.21.0"
 
 
 class ModelOpsError(Exception):
@@ -785,6 +785,14 @@ class _ChangeSet:
             changed in place, keeping its GlobalId: the geometry made anew in the type's Body map, which its doors and windows map,
             the lining and panel properties written anew, and the doors and windows kept flush with their wall's face
             (op_edit_fill_type, fill_type_facts); define_type's door and window geometry takes lining_thickness and frame_depth too.
+
+    Since 1.21.0 (catalogue 1.17.0; Dataspatium's PLAN 28 step 5: releasing a control area), one new operation:
+
+        set_approval {name, identifier, status, level, description, date, ids, remove}
+            an approval (IfcApproval), such as the release of a control area for construction, with its status, its level (such as
+            a maturity level) and its date, related to the objects it approves (elements, spaces, zones, storeys) by an
+            IfcRelAssociatesApproval. The approval of the identifier, or else of the name, is changed in place; remove true takes
+            the objects given out of it, and an approval that approves nothing goes. No person is written (op_set_approval).
 
     Since 1.20.0 (catalogue 1.16.0; phase 6: stairs that turn back), one more field:
 
@@ -4060,19 +4068,25 @@ class _ChangeSet:
             offered += [i for i in items or () if i not in ("USERDEFINED", "NOTDEFINED")]
         raise DataspatiumError("%s is the type of no system in %s; it takes %s, or null" % (predefined, self.schema_def().name(), ", ".join(offered)))
 
-    def group_members(self, group, elements):
-        """set_group's members checked against the group: a zone groups spaces, spatial zones and other zones; a distribution
-        system distribution elements (IfcDistributionElement); another system elements (IfcElement), never openings."""
+    def group_members(self, cls, predefined, group, elements):
+        """set_group's members checked against the group of class `cls` (the model's group, or the one about to be made, so that
+        a refused step makes nothing): a zone groups spaces, spatial zones and other zones; a distribution system distribution
+        elements (IfcDistributionElement); another system elements (IfcElement), never openings."""
+        decl = self.check_class(cls)
+        names = set()
+        while decl is not None:
+            names.add(decl.name())
+            decl = decl.supertype()
         for e in elements:
             label = "%s #%d %r" % (e.is_a(), e.id(), _ifc_text(getattr(e, "Name", None)) or "")
-            if e == group:
+            if group is not None and e == group:
                 raise DataspatiumError("%s cannot be a member of itself" % label)
-            if group.is_a("IfcZone"):
+            if "IfcZone" in names:
                 if not any(e.is_a(c) for c in ("IfcSpace", "IfcSpatialZone", "IfcZone")):
                     raise DataspatiumError("%s is not a space: a zone groups spaces (IfcSpace), spatial zones and zones" % label)
-            elif group.is_a("IfcDistributionSystem"):
+            elif "IfcDistributionSystem" in names:
                 if not e.is_a("IfcDistributionElement"):
-                    raise DataspatiumError("%s is not a distribution element: a %s system groups ducts, pipes, cables, terminals and the like; give it another type, or none" % (label, group.PredefinedType))
+                    raise DataspatiumError("%s is not a distribution element: a %s system groups ducts, pipes, cables, terminals and the like; give it another type, or none" % (label, predefined))
             elif not e.is_a("IfcElement") or e.is_a("IfcFeatureElement"):
                 raise DataspatiumError("%s is not an element: a system groups elements" % label)
 
@@ -4125,11 +4139,12 @@ class _ChangeSet:
             self.m.remove(group)
             return
         cls = self.group_class(kind, predefined)
+        if group is not None and predefined is not None and not group.is_a(cls):
+            raise DataspatiumError("the model's %s %r is an %s, which cannot take %s; give the new one another name" % (kind, name, group.is_a(), predefined))
+        self.group_members(group.is_a() if group is not None else cls, predefined or getattr(group, "PredefinedType", None), group, elements)
         if group is None:
             group = self.root(cls, name)
             self.register(group, ref=False)
-        elif predefined is not None and not group.is_a(cls):
-            raise DataspatiumError("the model's %s %r is an %s, which cannot take %s; give the new one another name" % (kind, name, group.is_a(), predefined))
         else:
             self.touch(group)
         if predefined is not None:
@@ -4143,7 +4158,6 @@ class _ChangeSet:
                 group.LongName = long_name
             else:
                 self.notes.append("%s has no LongName in %s, so the long name of %r is left out" % (group.is_a(), self.schema_def().name(), name))
-        self.group_members(group, elements)
         on = {o.id() for o in (rel.RelatedObjects if rel is not None else ())}
         new = [e for e in elements if e.id() not in on]
         if new:
@@ -4176,6 +4190,101 @@ class _ChangeSet:
         else:
             rel = self.m.create_entity("IfcRelServicesBuildings", GlobalId=ifcopenshell.guid.new(), OwnerHistory=self.owner, RelatingSystem=group, RelatedBuildings=buildings)
             self.register(rel, ref=False)
+
+    def op_set_approval(self, op):
+        """An approval (1.21.0): an IfcApproval, such as the release of a control area for construction, related to the objects it
+        approves (elements, spaces, zones, storeys) by an IfcRelAssociatesApproval. The approval is found by its identifier, or
+        without one by its name, and changed in place: a second call adds objects and changes the status, level, description or
+        date given. IFC2X3 needs an identifier and a date (ApprovalDateTime, an IfcCalendarDate); the identifier is then the name
+        when none is given. With remove true the objects given leave it, and an approval that approves nothing goes with its
+        relations. No person is written: who approved is the server's journal and signature (ADR 0039 at Dataregium)."""
+        import ifcopenshell.guid
+        text = lambda key, n=255: str(op.get(key) or "").strip()[:n] or None  # noqa: E731
+        name = text("name")
+        if not name:
+            raise DataspatiumError("name is required: the approval's name, such as Release of control area B2")
+        identifier = text("identifier")
+        status, level, description = text("status"), text("level"), text("description", 1000)
+        date = text("date", 10)
+        if date is not None and not re.match(r"^\d{4}-\d{2}-\d{2}$", date):
+            raise DataspatiumError("date must be YYYY-MM-DD, or null")
+        objects = self.elements(op)
+        for e in objects:
+            if not e.is_a("IfcObjectDefinition"):
+                raise DataspatiumError("#%d is an %s, not an object an approval can name" % (e.id(), e.is_a()))
+        x2 = self.m.schema == "IFC2X3"
+        key = identifier if identifier is not None else name
+        found = [a for a in self.m.by_type("IfcApproval")
+                 if (_ifc_text(a.Identifier) == key if identifier is not None else _ifc_text(a.Name) == name)]
+        approval = found[0] if found else None
+        rels = list(getattr(approval, "ApprovedObjects", None) or ()) if approval is not None else []
+        if op.get("remove"):
+            if approval is None:
+                raise DataspatiumError("the model has no approval %s %r" % ("with identifier" if identifier is not None else "named", key))
+            gone = {e.id() for e in objects}
+            for r in rels:
+                left = [o for o in r.RelatedObjects if o.id() not in gone]
+                if left:
+                    r.RelatedObjects = left
+                else:
+                    self.m.remove(r)
+            for e in objects:
+                self.touch(e)
+            if any(getattr(approval, "ApprovedObjects", None) or ()):
+                self.touch(approval)
+                return
+            self.deleted.append(self.record(approval))
+            old = getattr(approval, "ApprovalDateTime", None) if x2 else None
+            self.m.remove(approval)
+            self.drop_date(old)
+            return
+        if approval is None:
+            if x2:
+                if date is None:
+                    raise DataspatiumError("IFC2X3 needs the approval's date (ApprovalDateTime): give date as YYYY-MM-DD")
+                approval = self.m.create_entity("IfcApproval", Name=name, Identifier=identifier or name, Description=description,
+                                                ApprovalStatus=status, ApprovalLevel=level, ApprovalDateTime=self.calendar_date(date))
+            else:
+                approval = self.m.create_entity("IfcApproval", Name=name, Identifier=identifier, Description=description, Status=status,
+                                                Level=level, TimeOfApproval=(date + "T00:00:00") if date else None)
+            self.register(approval, ref=False)
+        else:
+            self.touch(approval)
+            approval.Name = name
+            if description is not None:
+                approval.Description = description
+            if status is not None:
+                setattr(approval, "ApprovalStatus" if x2 else "Status", status)
+            if level is not None:
+                setattr(approval, "ApprovalLevel" if x2 else "Level", level)
+            if date is not None:
+                if x2:
+                    old = approval.ApprovalDateTime
+                    approval.ApprovalDateTime = self.calendar_date(date)
+                    self.drop_date(old)
+                else:
+                    approval.TimeOfApproval = date + "T00:00:00"
+        on = {o.id() for r in rels for o in r.RelatedObjects}
+        new = [e for e in objects if e.id() not in on]
+        if new:
+            if rels:
+                rels[0].RelatedObjects = list(rels[0].RelatedObjects) + new
+            else:
+                rel = self.m.create_entity("IfcRelAssociatesApproval", GlobalId=ifcopenshell.guid.new(), OwnerHistory=self.owner,
+                                           Name=name, RelatedObjects=new, RelatingApproval=approval)
+                self.register(rel, ref=False)
+        for e in objects:
+            self.touch(e)
+
+    def calendar_date(self, date):
+        """IFC2X3's IfcCalendarDate of a YYYY-MM-DD date."""
+        y, mo, d = (int(v) for v in date.split("-"))
+        return self.m.create_entity("IfcCalendarDate", DayComponent=d, MonthComponent=mo, YearComponent=y)
+
+    def drop_date(self, old):
+        """An IFC2X3 date that nothing names any more removed."""
+        if old is not None and old.is_a("IfcCalendarDate") and self.m.get_total_inverses(old) == 0:
+            self.m.remove(old)
 
     def op_set_responsible_party(self, op):
         """The organisation that answers for the model, its role, designation and contact (see the class's documentation): one

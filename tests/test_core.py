@@ -126,7 +126,10 @@ class CoreTest(unittest.TestCase):
         self.assertEqual(errors, 0, findings[:5])
         self.assertEqual(len(model.by_type("IfcBuildingStorey")), 2)
         self.assertEqual(len(model.by_type("IfcWall")), 2)
-        self.assertEqual(len(model.by_type("IfcRailing")), 0, "the railing deleted")
+        named = {r for o in examples() if o["tool"] == "delete_elements" for r in o["ids"]}
+        gone = [c["id"] for c in cs.created if c.get("ref") in named]
+        self.assertTrue(gone, "the delete example names an element the examples made")
+        self.assertFalse({e.id() for e in model.by_type("IfcProduct")} & set(gone), "the element the delete example names is gone")
 
     def test_spaces(self):
         """The first example of create_spaces on a storey of two rooms: the room at a point and the one by its index."""
@@ -867,6 +870,72 @@ class GroupTest(unittest.TestCase):
                 with self.assertRaises(core.ModelOpsError) as caught:
                     cs.apply([bad])
                 self.assertIn(words, str(caught.exception))
+
+
+@unittest.skipUnless(HAS_IFCOPENSHELL, "needs IfcOpenShell")
+class ApprovalTest(unittest.TestCase):
+    """set_approval (1.21.0): an IfcApproval related to the objects it approves by an IfcRelAssociatesApproval, such as a control
+    area (a zone) released for construction; changed in place by its identifier or name, taken apart again, and in IFC2X3 with
+    that schema's attributes and date."""
+    BASE = GroupTest.BASE
+
+    @staticmethod
+    def approval(name, ids, identifier=None, status=None, level=None, date=None, description=None, remove=False):
+        op = {"tool": "set_approval", "name": name, "identifier": identifier, "status": status, "level": level,
+              "description": description, "date": date, "ids": ids}
+        if remove:
+            op["remove"] = True
+        return op
+
+    def test_release_a_control_area(self):
+        model = base_model()
+        cs = core.ChangeSet(model)
+        cs.apply(self.BASE + [GroupTest.group("zone", "KO B2", ["new-6", "new-7"])])
+        zone = model.by_type("IfcZone")[0]
+        cs.apply([self.approval("Frisläppning KO B2", [zone.GlobalId, "new-1"], "KO-B2", "Granskad", "MMI 350", "2026-12-07")])
+        approval = model.by_type("IfcApproval")[0]
+        self.assertEqual((approval.Identifier, approval.Name, approval.Status, approval.Level, approval.TimeOfApproval),
+                         ("KO-B2", "Frisläppning KO B2", "Granskad", "MMI 350", "2026-12-07T00:00:00"))
+        rel = approval.ApprovedObjects[0]
+        self.assertTrue(rel.is_a("IfcRelAssociatesApproval"))
+        self.assertEqual(sorted(o.is_a() for o in rel.RelatedObjects), ["IfcWall", "IfcZone"])
+        self.assertFalse(model.by_type("IfcPerson"), "no person is written")
+        # The same identifier again: the status, level and date change in place, and one more object joins the same relation.
+        cs.apply([self.approval("Frisläppning KO B2", ["new-2"], "KO-B2", "Frisläppt", "MMI 400", "2026-12-08")])
+        self.assertEqual(len(model.by_type("IfcApproval")), 1)
+        self.assertEqual((approval.Status, approval.Level, approval.TimeOfApproval), ("Frisläppt", "MMI 400", "2026-12-08T00:00:00"))
+        self.assertEqual(len(model.by_type("IfcRelAssociatesApproval")), 1)
+        self.assertEqual(len(rel.RelatedObjects), 3)
+        # Taken apart: two objects leave, then the last, and the approval goes with its relation.
+        cs.apply([self.approval("Frisläppning KO B2", ["new-1", "new-2"], "KO-B2", remove=True)])
+        self.assertEqual([o.is_a() for o in rel.RelatedObjects], ["IfcZone"])
+        cs.apply([self.approval("Frisläppning KO B2", [zone.GlobalId], "KO-B2", remove=True)])
+        self.assertEqual((len(model.by_type("IfcApproval")), len(model.by_type("IfcRelAssociatesApproval"))), (0, 0))
+        self.assertEqual(len(model.by_type("IfcZone")), 1, "the zone stays")
+        for bad, words in ((self.approval(" ", ["new-1"]), "name is required"),
+                           (self.approval("A", ["new-1"], date="7 dec"), "YYYY-MM-DD"),
+                           (self.approval("Okänd", ["new-1"], remove=True), "no approval named")):
+            with self.subTest(words=words):
+                with self.assertRaises(core.ModelOpsError) as caught:
+                    cs.apply([bad])
+                self.assertIn(words, str(caught.exception))
+
+    def test_ifc2x3(self):
+        model = base_model("IFC2X3")
+        cs = core.ChangeSet(model)
+        cs.apply(self.BASE[:2])
+        with self.assertRaises(core.ModelOpsError) as caught:
+            cs.apply([self.approval("Bygghandling", ["new-1"])])
+        self.assertIn("IFC2X3 needs the approval's date", str(caught.exception))
+        cs.apply([self.approval("Bygghandling", ["new-1"], status="Godkänd", level="Bygghandling", date="2026-12-07")])
+        approval = model.by_type("IfcApproval")[0]
+        self.assertEqual((approval.Identifier, approval.ApprovalStatus, approval.ApprovalLevel), ("Bygghandling", "Godkänd", "Bygghandling"))
+        when = approval.ApprovalDateTime
+        self.assertEqual((when.YearComponent, when.MonthComponent, when.DayComponent), (2026, 12, 7))
+        cs.apply([self.approval("Bygghandling", ["new-1"], date="2026-12-09")])
+        self.assertEqual([d.DayComponent for d in model.by_type("IfcCalendarDate")], [9], "the old date goes")
+        cs.apply([self.approval("Bygghandling", ["new-1"], remove=True)])
+        self.assertEqual((len(model.by_type("IfcApproval")), len(model.by_type("IfcCalendarDate"))), (0, 0))
 
 
 @unittest.skipUnless(HAS_IFCOPENSHELL, "needs IfcOpenShell")

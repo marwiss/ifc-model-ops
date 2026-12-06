@@ -1,5 +1,5 @@
 {
-  "catalogue": "1.16.0",
+  "catalogue": "1.17.0",
   "form": "dataspatium-tools/1",
   "ifcopenshell": {
     "tested": ["0.9.0.post1", "0.9.1"]
@@ -31,7 +31,7 @@
       "value": 500,
       "unit": "count",
       "applies": "both",
-      "where": "ids of set_properties, set_classification, assign, transform_elements, rotate_elements, mirror_elements, copy_elements, delete_elements, set_document, set_group and change_type; materials of set_classification and remove_classification"
+      "where": "ids of set_properties, set_classification, assign, transform_elements, rotate_elements, mirror_elements, copy_elements, delete_elements, set_document, set_group, set_approval and change_type; materials of set_classification and remove_classification"
     },
     "max_parents": {
       "value": 16,
@@ -3703,6 +3703,102 @@
         {
           "tool": {"kind": "system", "name": "VS1", "ids": [530, 531], "predefined_type": "HEATING", "long_name": "Radiator circuit", "remove": null},
           "operation": {"tool": "set_group", "kind": "system", "name": "VS1", "ids": [530, 531], "predefined_type": "HEATING", "long_name": "Radiator circuit"}
+        }
+      ]
+    },
+    {
+      "name": "set_approval",
+      "since": "1.21.0",
+      "effect": "change",
+      "ref": "none",
+      "server": true,
+      "summary": "Approve or release objects under a name, such as a control area released for construction, with a status, level and date.",
+      "description": "Relate objects (ids or refs: elements, spaces, zones, storeys) to an approval (IfcApproval) by an IfcRelAssociatesApproval: name is the approval's name, such as Release of control area B2; identifier its identifier, such as a number in the project's register, or null; status its status in the project's words, such as Released, Approved or Not approved, or null; level its level, such as a maturity level (MMI 400) or the purpose it is approved for, or null; description a longer text, or null; date the day of the approval as YYYY-MM-DD, or null. IFC2X3 needs a date, and takes the name as the identifier when none is given. The model's approval of the identifier, or without one of the name, is changed in place, so a second call adds objects and changes the status, level, description or date given. With remove true the objects given leave the approval, and an approval that approves nothing is removed with its relations. No person is written: who approved is the server's journal and signature. A control area is best a zone (set_group) whose GlobalId the approval names.",
+      "operation": {
+        "type": "object",
+        "properties": {
+          "tool": {
+            "const": "set_approval"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 255,
+            "pattern": "\\S"
+          },
+          "identifier": {
+            "type": ["string", "null"],
+            "maxLength": 255
+          },
+          "status": {
+            "type": ["string", "null"],
+            "maxLength": 255
+          },
+          "level": {
+            "type": ["string", "null"],
+            "maxLength": 255
+          },
+          "description": {
+            "type": ["string", "null"],
+            "maxLength": 1000
+          },
+          "date": {
+            "type": ["string", "null"],
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": ["integer", "string"],
+              "minimum": 1,
+              "pattern": "^([0-9A-Za-z_$]{22}|new-[1-9][0-9]*)$"
+            },
+            "minItems": 1,
+            "maxItems": 500
+          },
+          "remove": {
+            "type": "boolean"
+          }
+        },
+        "required": ["tool", "name", "identifier", "status", "level", "description", "date", "ids"],
+        "additionalProperties": false
+      },
+      "tool": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "identifier": {
+            "type": ["string", "null"]
+          },
+          "status": {
+            "type": ["string", "null"]
+          },
+          "level": {
+            "type": ["string", "null"]
+          },
+          "description": {
+            "type": ["string", "null"]
+          },
+          "date": {
+            "type": ["string", "null"]
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": ["integer", "string"]
+            }
+          },
+          "remove": {
+            "type": ["boolean", "null"]
+          }
+        }
+      },
+      "limits": ["max_ids", "text_length"],
+      "examples": [
+        {
+          "tool": {"name": "Release of control area B2", "identifier": "KO-B2", "status": "Released", "level": "MMI 400", "description": null, "date": "2026-12-07", "ids": ["2X4tPa9Hj0VvKm1QzR7cLd"], "remove": null},
+          "operation": {"tool": "set_approval", "name": "Release of control area B2", "identifier": "KO-B2", "status": "Released", "level": "MMI 400", "description": null, "date": "2026-12-07", "ids": ["2X4tPa9Hj0VvKm1QzR7cLd"]}
         }
       ]
     },
