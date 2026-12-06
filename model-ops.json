@@ -1,5 +1,5 @@
 {
-  "catalogue": "1.13.0",
+  "catalogue": "1.14.0",
   "form": "dataspatium-tools/1",
   "ifcopenshell": {
     "tested": ["0.9.0.post1", "0.9.1"]
@@ -253,7 +253,7 @@
   },
   "enums": {
     "roof_shapes": {
-      "values": ["gable", "hip", "shed", "flat"],
+      "values": ["gable", "hip", "shed", "flat", "gambrel", "mansard"],
       "where": "create_roof: shape"
     },
     "type_kinds": {
@@ -1177,11 +1177,11 @@
       "effect": "create",
       "ref": "one",
       "server": true,
-      "summary": "Add a gable, hip, shed or flat roof of roof slabs over a rectangle.",
-      "description": "Add a roof on the walls of a storey (null: the top storey), as an IfcRoof of roof slabs: shape is gable, hip, shed or flat. outline is the [x, y] corners in metres of the rectangle it covers, or null for the bounding box of the storey's walls; an outline that is not a rectangle along x and y is replaced by its bounding box for now. pitch is degrees, more than 0 and at most 75 (defaults: 30 for gable and hip, 10 for shed; flat ignores it). overhang is metres beyond the outline at the eaves (default 0.4, for flat 0), thickness metres (default 0.25). ridge is x or y: for gable the direction of the ridge (null: along the longer side), for shed the axis it falls along, down toward negative x or y (null: y, so to the south when y points north); hip and flat ignore it. base is the eaves height in metres above the storey (null: the top of the storey's walls, else 2.7). With type (the ref of a define_type roof type, or a roof type's GlobalId or id) every roof slab takes its thickness from the type's layers, so leave thickness null. status is NEW, EXISTING, DEMOLISH or TEMPORARY as the brief says, else null; the app marks the roof external itself. Answers the ref of the roof.",
+      "summary": "Add a gable, hip, shed, flat, gambrel or mansard roof of roof slabs over a rectangle.",
+      "description": "Add a roof on the walls of a storey (null: the top storey), as an IfcRoof of roof slabs: shape is gable, hip, shed, flat, gambrel or mansard. outline is the [x, y] corners in metres of the rectangle it covers, or null for the bounding box of the storey's walls; an outline that is not a rectangle along x and y is replaced by its bounding box for now. pitch is degrees, more than 0 and at most 75 (defaults: 30 for gable and hip, 10 for shed; flat ignores it). overhang is metres beyond the outline at the eaves (default 0.4, for flat 0), thickness metres (default 0.25). ridge is x or y: for gable the direction of the ridge (null: along the longer side), for shed the axis it falls along, down toward negative x or y (null: y, so to the south when y points north); hip and flat ignore it. gambrel (two sides with gable ends, ridge as for gable) and mansard (four sides, hipped) have two pitches on every side: a steep lower face at lower_pitch (default 60 degrees, steeper than pitch, at most 85) from the eaves to the break, break metres in from the eaves (default a third of half the span), and a gentler upper face at pitch (default 25) above it; lower_pitch and break are null for the other shapes. edit_element only lifts a gambrel or mansard roof. base is the eaves height in metres above the storey (null: the top of the storey's walls, else 2.7). With type (the ref of a define_type roof type, or a roof type's GlobalId or id) every roof slab takes its thickness from the type's layers, so leave thickness null. status is NEW, EXISTING, DEMOLISH or TEMPORARY as the brief says, else null; the app marks the roof external itself. Answers the ref of the roof.",
       "operation": {
         "type": "object",
-        "description": "pitch is 0 for a flat roof and more than 0 otherwise; ridge is null unless the shape is gable or shed; the outline's bounding box spans at least roof_min_span along x and y. thickness is null only with a type of the model.",
+        "description": "pitch is 0 for a flat roof and more than 0 otherwise; ridge is null unless the shape is gable, shed or gambrel; only gambrel and mansard carry lower_pitch, steeper than pitch, and break (catalogue 1.14.0), which leaves at least 0.05 m to the middle; the outline's bounding box spans at least roof_min_span along x and y. thickness is null only with a type of the model.",
         "properties": {
           "tool": {"const": "create_roof"},
           "storey": {
@@ -1190,7 +1190,7 @@
           },
           "shape": {
             "type": "string",
-            "enum": ["gable", "hip", "shed", "flat"],
+            "enum": ["gable", "hip", "shed", "flat", "gambrel", "mansard"],
             "x-enum": "roof_shapes"
           },
           "outline": {
@@ -1229,7 +1229,9 @@
             "type": "string",
             "enum": ["NEW", "EXISTING", "DEMOLISH", "TEMPORARY"],
             "x-enum": "statuses"
-          }
+          },
+          "lower_pitch": {"type": "number", "exclusiveMinimum": 0, "maximum": 85},
+          "break": {"type": "number", "exclusiveMinimum": 0}
         },
         "required": ["tool", "storey", "shape", "outline", "pitch", "overhang", "thickness", "ridge", "base", "name"],
         "additionalProperties": false
@@ -1271,6 +1273,12 @@
           },
           "status": {
             "type": ["string", "null"]
+          },
+          "lower_pitch": {
+            "type": ["number", "null"]
+          },
+          "break": {
+            "type": ["number", "null"]
           }
         }
       },

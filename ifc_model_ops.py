@@ -35,7 +35,7 @@ import sys
 import threading
 
 FORM = "dataspatium-tools/1"
-__version__ = "1.17.0"
+__version__ = "1.18.0"
 
 
 class ModelOpsError(Exception):
@@ -500,6 +500,29 @@ def _cs_roof_faces(shape, length, width, overhang, ridge):
     return [(fall, [p for i, p in enumerate(c) if i == 0 or abs(p[0] - c[i - 1][0]) + abs(p[1] - c[i - 1][1]) > 1e-6]) for fall, c in faces]
 
 
+def _cs_roof_tiers(shape, length, width, overhang, ridge, inset=None):
+    """The faces of a roof as _cs_roof_faces gives them, each with its tier: 0 for a face that rises from the eaves (the only tier of
+    gable, hip, shed and flat, and the steep lower faces of gambrel and mansard) and 1 for an upper face that rises from the break,
+    `inset` metres in from the eaves. A gambrel's faces lie on the long sides (or as ridge says), split at the break; a mansard's
+    lower faces run around all four sides with hips at 45 degrees in plan, and its upper faces are a hip roof over the rectangle
+    inside the break."""
+    if shape not in ("gambrel", "mansard"):
+        return [(fall, corners, 0) for fall, corners in _cs_roof_faces(shape, length, width, overhang, ridge)]
+    a, b, o, k = float(length), float(width), float(overhang), float(inset)
+    sw, se, ne, nw = (-o, -o), (a + o, -o), (a + o, b + o), (-o, b + o)
+    south, north, west, east = (0.0, -1.0), (0.0, 1.0), (-1.0, 0.0), (1.0, 0.0)
+    if shape == "gambrel":
+        if ridge == "x" or (ridge != "y" and a >= b):
+            return [(south, [sw, se, (a + o, k), (-o, k)], 0), (south, [(-o, k), (a + o, k), (a + o, b / 2.0), (-o, b / 2.0)], 1),
+                    (north, [ne, nw, (-o, b - k), (a + o, b - k)], 0), (north, [(a + o, b - k), (-o, b - k), (-o, b / 2.0), (a + o, b / 2.0)], 1)]
+        return [(west, [nw, sw, (k, -o), (k, b + o)], 0), (west, [(k, b + o), (k, -o), (a / 2.0, -o), (a / 2.0, b + o)], 1),
+                (east, [se, ne, (a - k, b + o), (a - k, -o)], 0), (east, [(a - k, -o), (a - k, b + o), (a / 2.0, b + o), (a / 2.0, -o)], 1)]
+    lower = [(south, [sw, se, (a - k, k), (k, k)], 0), (east, [se, ne, (a - k, b - k), (a - k, k)], 0),
+             (north, [ne, nw, (k, b - k), (a - k, b - k)], 0), (west, [nw, sw, (k, k), (k, b - k)], 0)]
+    upper = [(fall, [(x + k, y + k) for x, y in corners], 1) for fall, corners in _cs_roof_faces("hip", a - 2.0 * k, b - 2.0 * k, 0.0, None)]
+    return lower + upper
+
+
 def _cs_type_values(model, ifc_class, kind):
     """The PredefinedTypes define_type gives a type class in the file's schema: the class's enumeration without USERDEFINED, which
     needs an ElementType, and without the values IFC4 and later deprecate (STANDARD and POLYGONAL for walls, rule IFC102); a roof
@@ -813,10 +836,17 @@ class _ChangeSet:
         create_element {ifc_class: IfcStair, ..., stair: {..., turn: left | right, first}}
             a quarter-turn stair (QUARTER_TURN_STAIR): `first` risers up to a square landing as wide as the flights, then the rest
             turning left or right, each flight an IfcStairFlight of its own (create_stair).
+
+    Since 1.18.0 (catalogue 1.14.0; phase 6: roofs of two pitches), two more shapes and two more fields:
+
+        create_roof {shape: gambrel | mansard, ..., lower_pitch, break}
+            a gambrel roof (GAMBREL_ROOF; two sides, gable ends) or a mansard roof (MANSARD_ROOF; four sides, hipped), each side a
+            steep lower face at lower_pitch from the eaves to a break `break` metres in, and a gentler upper face at pitch above it
+            (_cs_roof_tiers); edit_element only lifts them.
     """
 
     CREATES = ("create_wall", "create_slab", "create_roof", "create_opening", "create_spaces", "define_type", "create_element", "append_type", "copy_elements", "lift_type")
-    ROOF_TYPES = {"gable": "GABLE_ROOF", "hip": "HIP_ROOF", "shed": "SHED_ROOF", "flat": "FLAT_ROOF"}
+    ROOF_TYPES = {"gable": "GABLE_ROOF", "hip": "HIP_ROOF", "shed": "SHED_ROOF", "flat": "FLAT_ROOF", "gambrel": "GAMBREL_ROOF", "mansard": "MANSARD_ROOF"}
     # The limits the app's validator (src/ai/write-tools.js) checks, checked here too, so that every client is held to them
     # (model-ops.json 1.0.0 in ifc-model-ops: max_ids, max_rooms, max_outline, max_depth, layers_thickness, min_wall_length).
     MAX_IDS = 500
@@ -1354,15 +1384,20 @@ class _ChangeSet:
         ridge base + half the span x tan(pitch) high), and the overhang reaches beyond the sides. A face is the polygon of its outline
         in its own plane (Axis the face's normal, RefDirection along the eaves), extruded straight up by thickness / cos(pitch): its
         thickness at right angles is the given one, and neighbouring faces meet in the vertical planes through the ridge and the hips
-        without a gap or an overlap."""
+        without a gap or an overlap. A gambrel or mansard roof (1.18.0) has two tiers of faces (_cs_roof_tiers): the lower ones rise at
+        lower_pitch (default 60 degrees, steeper than pitch) from the eaves to the break, `break` metres in (default a third of half the
+        shorter span), and the upper ones at pitch (default 25 degrees) from there."""
         import ifcopenshell.api.aggregate
         op, typ = self.with_type(op, "roof")
         shape = str(op.get("shape") or "").strip().lower()
         if shape not in self.ROOF_TYPES:
-            raise DataspatiumError("shape must be gable, hip, shed or flat")
+            raise DataspatiumError("shape must be gable, hip, shed, flat, gambrel or mansard")
+        tiered = shape in ("gambrel", "mansard")
+        if not tiered and (op.get("lower_pitch") is not None or op.get("break") is not None):
+            raise DataspatiumError("lower_pitch and break are for a gambrel or mansard roof; leave them null")
         storey = self.storey(op.get("storey"), top=True)
         flat = shape == "flat"
-        pitch = 0.0 if flat else _cs_num(op, "pitch", 10.0 if shape == "shed" else 30.0, unit="degrees")
+        pitch = 0.0 if flat else _cs_num(op, "pitch", 10.0 if shape == "shed" else 25.0 if tiered else 30.0, unit="degrees")
         if not flat and not 0.0 < pitch <= 75.0:
             raise DataspatiumError("pitch must be more than 0 and at most 75 degrees; use shape flat for a flat roof")
         overhang = _cs_num(op, "overhang", 0.0 if flat else 0.4)
@@ -1388,6 +1423,15 @@ class _ChangeSet:
         if length < 0.1 or width < 0.1:
             raise DataspatiumError("the roof must span at least 0.1 m along x and along y, not %.3g x %.3g m" % (length, width))
         base = _cs_num(op, "base", 2.7 if top is None else top)
+        inset, lower = None, pitch
+        if tiered:
+            half = (min(length, width) if shape == "mansard" or ridge is None else width if ridge == "x" else length) / 2.0
+            lower = _cs_num(op, "lower_pitch", 60.0, unit="degrees")
+            if not pitch < lower <= 85.0:
+                raise DataspatiumError("lower_pitch must be steeper than pitch (%g degrees) and at most 85 degrees" % pitch)
+            inset = _cs_num(op, "break", round(half / 3.0, 3), positive=True)
+            if inset > half - 0.05:
+                raise DataspatiumError("break must leave at least 0.05 m to the middle of the roof: less than %g m, not %g" % (round(half - 0.05, 3), inset))
         name = op.get("name") or "Roof"
         roof = self.root("IfcRoof", name)
         roof.ObjectPlacement = self.placement(storey.ObjectPlacement, self.u(x0), self.u(y0), self.u(base))
@@ -1398,21 +1442,15 @@ class _ChangeSet:
             self.predefined(roof, self.ROOF_TYPES[shape])
         self.contain(roof, storey)
         self.register(roof, storey)
-        p = math.radians(pitch)
-        sin, cos, tan = math.sin(p), math.cos(p), math.tan(p)
         slabs = []
-        for i, (fall, corners) in enumerate(_cs_roof_faces(shape, length, width, overhang, ridge)):
-            fx, fy = fall
-            eaves = max(x * fx + y * fy for x, y in ((0.0, 0.0), (length, 0.0), (length, width), (0.0, width)))
-            pts = [(x, y, (eaves - x * fx - y * fy) * tan) for x, y in corners]  # metres in the roof's placement
-            along, up, normal = (-fy, fx, 0.0), (-fx * cos, -fy * cos, sin), (fx * sin, fy * sin, cos)
-            o = pts[0]
-            face = [[self.u(_cs_dot([q[k] - o[k] for k in range(3)], axis)) for axis in (along, up)] for q in pts]  # in the face's plane
-            profile = self.m.createIfcArbitraryClosedProfileDef("AREA", None, self.closed(face))
-            position = self.m.createIfcAxis2Placement3D(self.point(self.u(o[0]), self.u(o[1]), self.u(o[2])), self.direction(*normal), self.direction(*along))
+        for i, (fall, corners, tier) in enumerate(_cs_roof_tiers(shape, length, width, overhang, ridge, inset)):
+            if tier == 0:
+                solid = self.roof_solid(fall, corners, length, width, math.radians(lower), thickness)
+            else:  # an upper face rises at pitch from the break, where the lower faces end
+                solid = self.roof_solid(fall, corners, length, width, math.radians(pitch), thickness, inset, inset * math.tan(math.radians(lower)))
             slab = self.root("IfcSlab", "%s %d" % (name, i + 1))
             slab.ObjectPlacement = self.placement(roof.ObjectPlacement, 0, 0, 0)
-            slab.Representation = self.shape(self.m.createIfcExtrudedAreaSolid(profile, position, self.direction(0.0, sin, cos), self.u(thickness / cos)))
+            slab.Representation = self.shape(solid)
             self.predefined(slab, "ROOF")
             slabs.append(slab)
         ifcopenshell.api.aggregate.assign_object(self.m, products=slabs, relating_object=roof)
@@ -3633,7 +3671,9 @@ class _ChangeSet:
         if rel is None or abs(rel[2][2] - 1.0) > 1e-6:
             why = "it is in no storey, or its placement cannot be read"
         elif shape is None:
-            why = "its shape is none of create_roof's (gable, hip, shed, flat)"
+            why = "its shape is none of create_roof's (gable, hip, shed, flat, gambrel, mansard)"
+        elif shape in ("gambrel", "mansard"):
+            why = "it has two pitches, so edit_element only lifts it (base)"
         elif not parts:
             why = "it has no roof slabs"
         for slab in parts if why is None else ():
@@ -3677,6 +3717,8 @@ class _ChangeSet:
         """edit_element on a roof (roof_frame): base (the eaves' height above the storey) lifts it, and pitch and overhang make its faces
         anew over the same rectangle as create_roof does (roof_solid), each slab keeping its GlobalId, its type and its layers with a
         new body; a flat roof has no pitch."""
+        if self.roof_shape(roof) in ("gambrel", "mansard"):
+            return self.lift_roof(roof, op)
         f = self.roof_frame(roof)
         flat = f["shape"] == "flat"
         if flat and op.get("pitch") is not None:
@@ -3698,13 +3740,35 @@ class _ChangeSet:
                 self.touch(face["slab"])
         self.touch(roof)
 
-    def roof_solid(self, fall, corners, length, width, pitch, thickness):
+    def roof_shape(self, roof):
+        """A roof's shape among create_roof's, by its PredefinedType (ShapeType in IFC2X3), or None."""
+        return {v: k for k, v in self.ROOF_TYPES.items()}.get(str(getattr(roof, "ShapeType" if self.m.schema == "IFC2X3" else "PredefinedType", None) or ""))
+
+    def lift_roof(self, roof, op):
+        """edit_element on a gambrel or mansard roof: base lifts it, with its storey's matrix and the eaves' height read from its
+        placement; its pitches and overhang are not changed, since they are a new roof."""
+        if op.get("pitch") is not None or op.get("overhang") is not None:
+            raise DataspatiumError("edit_element only lifts a gambrel or mansard roof (base); for other pitches or overhang, delete it and make it anew with create_roof")
+        if op.get("base") is None:
+            return
+        storey = self.container(roof)
+        S = _cs_placement(storey.ObjectPlacement) if storey is not None else None
+        R = _cs_placement(roof.ObjectPlacement) if self.movable(roof) else None
+        rel = _cs_compose(_cs_invert(S), R) if S is not None and R is not None else None
+        if rel is None or abs(rel[2][2] - 1.0) > 1e-6:
+            raise self.cannot(roof, "it is in no storey, or its placement cannot be read", "create_roof")
+        base = _cs_num(op, "base")
+        self.shift(roof, S, (0.0, 0.0, self.u(base - rel[3][2] * self.scale)))
+        self.touch(roof)
+
+    def roof_solid(self, fall, corners, length, width, pitch, thickness, inset=0.0, rise=0.0):
         """The body of one face of a roof over [0, length] x [0, width] in metres, as op_create_roof draws it: the face's outline in its
-        own plane (Axis the normal, RefDirection along the eaves), extruded straight up by thickness / cos(pitch)."""
+        own plane (Axis the normal, RefDirection along the eaves), extruded straight up by thickness / cos(pitch). An upper face of a
+        gambrel or mansard roof rises from `rise` at the break, `inset` in from the eaves."""
         sin, cos, tan = math.sin(pitch), math.cos(pitch), math.tan(pitch)
         fx, fy = fall
-        eaves = max(x * fx + y * fy for x, y in ((0.0, 0.0), (length, 0.0), (length, width), (0.0, width)))
-        pts = [(x, y, (eaves - x * fx - y * fy) * tan) for x, y in corners]
+        eaves = max(x * fx + y * fy for x, y in ((0.0, 0.0), (length, 0.0), (length, width), (0.0, width))) - inset
+        pts = [(x, y, rise + (eaves - x * fx - y * fy) * tan) for x, y in corners]  # metres in the roof's placement
         along, up, normal = (-fy, fx, 0.0), (-fx * cos, -fy * cos, sin), (fx * sin, fy * sin, cos)
         o = pts[0]
         face = [[self.u(_cs_dot([q[k] - o[k] for k in range(3)], axis)) for axis in (along, up)] for q in pts]

@@ -61,9 +61,9 @@ for every program that models through them: buttons and the mouse, code and AI, 
   (installed as `ifc_model_ops.json` beside the module), which `ifc_model_ops.catalogue()` reads. It has no dependencies: install
   IfcOpenShell yourself (the core is tested with 0.9.0.post1 and 0.9.1). Lock a tag, for example with uv:
 
-      uv add "ifc-model-ops @ git+https://github.com/marwiss/ifc-model-ops@v1.17.0"
+      uv add "ifc-model-ops @ git+https://github.com/marwiss/ifc-model-ops@v1.18.0"
 
-  or with pip: `pip install "ifc-model-ops @ git+https://github.com/marwiss/ifc-model-ops@v1.17.0"`. The licence's attribution
+  or with pip: `pip install "ifc-model-ops @ git+https://github.com/marwiss/ifc-model-ops@v1.18.0"`. The licence's attribution
   (below) applies to every program that installs it.
 - **A material's class** (1.8.0, catalogue 1.4.0): `set_classification` and `remove_classification` take `materials`, the names
   of the model's materials, beside `ids` or instead of them. IfcRelAssociatesClassification relates no resource, and
@@ -123,6 +123,9 @@ for every program that models through them: buttons and the mouse, code and AI, 
   Pset_RailingCommon.Height and Qto_RailingBaseQuantities.Length.
 - **Stairs that turn** (1.17.0, catalogue 1.13.0): `create_element`'s `stair` takes `turn` (left or right) and `first`, the risers
   before the turn, for a quarter-turn stair (QUARTER_TURN_STAIR) of two flights with a square landing between them.
+- **Roofs of two pitches** (1.18.0, catalogue 1.14.0): `create_roof`'s shape can be gambrel (two sides, gable ends) or mansard
+  (four sides, hipped), with a steep lower face at `lower_pitch` up to the break, `break` metres in from the eaves, and a gentler
+  upper face at `pitch` above it. `edit_element` only lifts them.
 - **Next:** the AI tools, constants and the operation reference generated from the catalogue.
 
 Check the catalogue and the core from the repository's root (Python 3.11 or later; the tests that apply operations need

@@ -189,6 +189,26 @@ class _Profile:
         return self.cls if name is None else name in (self.cls, parents.get(self.cls))
 
 
+class RoofTiersTest(unittest.TestCase):
+    """create_roof's gambrel and mansard (1.18.0): two tiers of faces that together cover the roof's plan."""
+
+    @staticmethod
+    def area(corners):
+        return abs(sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in zip(corners, corners[1:] + corners[:1]))) / 2.0
+
+    def test_cover(self):
+        for shape, ridge, n in (("gambrel", None, 4), ("gambrel", "y", 4), ("mansard", None, 8), ("gable", None, 2)):
+            faces = core._cs_roof_tiers(shape, 12.0, 8.0, 0.4, ridge, 1.2)
+            self.assertEqual(len(faces), n, shape)
+            self.assertAlmostEqual(sum(self.area(c) for _, c, _ in faces), 12.8 * 8.8, msg=(shape, ridge))
+            self.assertEqual(sorted({t for _, _, t in faces}), [0] if shape == "gable" else [0, 1], shape)
+        upper = [c for _, c, t in core._cs_roof_tiers("gambrel", 12.0, 8.0, 0.4, None, 1.2) if t == 1]
+        self.assertEqual(sorted({round(y, 6) for c in upper for _, y in c}), [1.2, 4.0, 6.8], "the break 1.2 m in from both eaves, the ridge in the middle")
+        mansard = [c for _, c, t in core._cs_roof_tiers("mansard", 12.0, 8.0, 0.4, None, 1.2) if t == 1]
+        self.assertAlmostEqual(min(x for c in mansard for x, _ in c), 1.2)
+        self.assertAlmostEqual(sum(self.area(c) for c in mansard), 9.6 * 5.6, msg="the upper hip roof covers the rectangle inside the break")
+
+
 class RailingTest(unittest.TestCase):
     """create_element's railing along an edge (1.16.0): its run checked, and its posts and length."""
 
