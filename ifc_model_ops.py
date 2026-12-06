@@ -35,7 +35,7 @@ import sys
 import threading
 
 FORM = "dataspatium-tools/1"
-__version__ = "1.14.0"
+__version__ = "1.15.0"
 
 
 class ModelOpsError(Exception):
@@ -768,6 +768,16 @@ class _ChangeSet:
             inner corners' in a rectangular tube) or null, and section the designation (such as HEA 200) as the profile's
             ProfileName. The core takes the sizes as given and looks up no tables. Columns, beams and members get their base
             quantities from the profile's own area and outline (_cs_param_face); a tube's outer surface is its outside.
+
+    Since 1.15.0 (catalogue 1.11.0; phase 6: the profile on the type, IFC's own way for columns and beams), more fields:
+
+        define_type {kind: column | beam, ..., profile: {profile, x, y, radius, wall, flange, fillet, section}}
+            a column or beam type whose profile is its IfcMaterialProfileSet: one IfcMaterialProfile of the material (or none) and the
+            profile (rectangle, circle or a section, as create_element's shape takes them), named by the section or the type's
+            name; IFC4 and later, since IFC2X3 has no profile sets (type_profile).
+        create_element {..., type, shape: {profile: type, depth, along}}
+            the element extruded from its type's profile, the same IfcProfileDef, with an IfcMaterialProfileSetUsage (CardinalPoint
+            5, the profile's centre on the axis) and the 'Axis' IFC4.3 asks of it beside its body (profile_axis).
     """
 
     CREATES = ("create_wall", "create_slab", "create_roof", "create_opening", "create_spaces", "define_type", "create_element", "append_type", "copy_elements", "lift_type")
@@ -4214,6 +4224,26 @@ class _ChangeSet:
             if getattr(e, "ObjectType", None) is not None:
                 e.ObjectType = None
 
+    def type_profile(self, t, op, kind, name, material, category):
+        """define_type's profile for a column or beam type (IFC4 and later): an IfcMaterialProfileSet of the type's name with one
+        IfcMaterialProfile of the material (or none) and the profile, checked as create_element's shape (element_shape) and named by
+        its section or the type's name. IFC2X3 has no profile sets, so there a profile is an error."""
+        if kind not in ("column", "beam"):
+            raise DataspatiumError("profile is for a column or beam type; leave it null")
+        if self.m.schema == "IFC2X3":
+            raise DataspatiumError("IFC2X3 has no material profile sets, so a type cannot carry a profile there; give each element its shape")
+        given = op.get("profile")
+        if not isinstance(given, dict):
+            raise DataspatiumError("profile must be {profile, x, y, radius, wall, flange, fillet, section}")
+        shape = self.element_shape(dict(given, depth=None, along="z", outline=None))
+        if shape["profile"] in ("polygon", "type"):
+            raise DataspatiumError("a type's profile is a rectangle, a circle or a section")
+        centre = self.m.createIfcAxis2Placement2D(self.point(0.0, 0.0), None)
+        profile = self.profile_def(shape, centre, shape.get("section") or name)
+        mat = self.named_material(material, category) if material else None
+        item = self.m.create_entity("IfcMaterialProfile", Name=name, Material=mat, Profile=profile)
+        self.associate(t, self.m.create_entity("IfcMaterialProfileSet", Name=name, MaterialProfiles=[item]))
+
     def define_element_type(self, op, kind):
         """define_type for the kinds without layers: an IfcColumnType, IfcBeamType, IfcFootingType, IfcRailingType, IfcDoorType,
         IfcWindowType (IfcDoorStyle and IfcWindowStyle in IFC2X3) or IfcCurtainWallType with a ref, its PredefinedType (by default
@@ -4251,7 +4281,9 @@ class _ChangeSet:
             self.register(t)
             return self.curtain_types(t, op, category)
         material = str(op.get("material") or "").strip()[:255]
-        if material:
+        if op.get("profile") is not None:
+            self.type_profile(t, op, kind, name, material, category)
+        elif material:
             if old and category:
                 self.notes.append("type %s: IFC2X3 has no material categories, so it was left out" % name)
             self.associate(t, self.named_material(material, None if old else category))
@@ -4906,7 +4938,13 @@ class _ChangeSet:
             e.ObjectType = object_type
         self.element_predefined(e, typ, op.get("predefined_type"))
         e.ObjectPlacement = self.element_placement(op, shape, storey, whole)
-        e.Representation = self.element_body(shape, depth)
+        profiles = self.type_material(typ, "IfcMaterialProfileSet") if typ is not None and self.m.schema != "IFC2X3" else None
+        if shape["profile"] == "type":
+            if profiles is None or len(profiles.MaterialProfiles or ()) != 1 or profiles.MaterialProfiles[0].Profile is None:
+                raise DataspatiumError("shape.profile type takes the profile of a column or beam type with one; this element's type has none, so give its shape")
+            e.Representation = self.element_body(shape, depth, profiles.MaterialProfiles[0].Profile)
+        else:  # a shape of its own, also for a type with a profile (a library's types often have one)
+            e.Representation = self.element_body(shape, depth)
         if whole is not None:
             ifcopenshell.api.aggregate.assign_object(self.m, products=[e], relating_object=whole)
             self.touch(whole)
@@ -4916,6 +4954,17 @@ class _ChangeSet:
         self.register(e, storey)
         if typ is not None:
             self.relate_type(e, typ)
+        if shape["profile"] == "type":
+            self.associate(e, self.m.create_entity("IfcMaterialProfileSetUsage", ForProfileSet=profiles, CardinalPoint=5))
+            self.profile_axis(e, shape["along"], depth)
+
+    def profile_axis(self, e, along, depth):
+        """The 'Axis' (Curve3D) IFC4.3 asks of an element with an IfcMaterialProfileSetUsage, beside its body: the line its profile's
+        centre is extruded along (CardinalPoint 5), up from its placement or along its x."""
+        end = self.point(0.0, 0.0, self.u(depth)) if along == "z" else self.point(self.u(depth), 0.0, 0.0)
+        line = self.m.createIfcPolyline([self.point(0.0, 0.0, 0.0), end])
+        rep = e.Representation
+        rep.Representations = list(rep.Representations) + [self.m.createIfcShapeRepresentation(self.axis_context(), "Axis", "Curve3D", [line])]
 
     def element_class(self, value):
         """The class create_element writes, checked against the file's schema: IfcFurniture and IfcFurnishingElement are IfcFurniture
@@ -4952,6 +5001,8 @@ class _ChangeSet:
             out.update(radius=_cs_num(shape, "radius", positive=True))
         elif profile in self.SECTIONS:
             out.update(self.element_section(shape, profile))
+        elif profile == "type":
+            pass  # the type's profile (create_element, type_profile_set)
         elif profile == "polygon":
             if along != "z":
                 raise DataspatiumError("a polygon is an outline in the plan, so shape.along must be z")
@@ -4960,7 +5011,7 @@ class _ChangeSet:
                 raise DataspatiumError("shape.outline must be three to %d [x, y] corners in metres" % self.MAX_OUTLINE)
             out.update(outline=[_cs_xy(p, "shape.outline") for p in outline])
         else:
-            raise DataspatiumError("shape.profile must be rectangle, circle, polygon, i, l, u, t, rectangle_hollow or circle_hollow")
+            raise DataspatiumError("shape.profile must be rectangle, circle, polygon, i, l, u, t, rectangle_hollow, circle_hollow or type")
         return out
 
     SECTIONS = ("i", "l", "u", "t", "rectangle_hollow", "circle_hollow")
@@ -5076,21 +5127,26 @@ class _ChangeSet:
         a = math.radians(_cs_num(op, "rotation", 0.0, unit="degrees"))
         return self.local_placement(storey, whole, x, y, z, round(math.cos(a), 12) + 0.0, round(math.sin(a), 12) + 0.0)
 
-    def element_body(self, shape, depth):
+    def profile_def(self, shape, centre, name=None):
+        """The IfcProfileDef of a rectangle, circle or section of create_element's shape at `centre`, in file units."""
+        u = self.u
+        if shape["profile"] == "rectangle":
+            return self.m.create_entity("IfcRectangleProfileDef", ProfileType="AREA", ProfileName=name, Position=centre, XDim=u(shape["x"]), YDim=u(shape["y"]))
+        if shape["profile"] == "circle":
+            return self.m.create_entity("IfcCircleProfileDef", ProfileType="AREA", ProfileName=name, Position=centre, Radius=u(shape["radius"]))
+        return self.section_profile(dict(shape, section=name or shape.get("section")), centre)
+
+    def element_body(self, shape, depth, profile=None):
         """The SweptSolid body of create_element's shape, depth metres: along z the profile in the element's plan, centred on its
         placement (a polygon's outline as given), extruded up; along x the profile across the element's x axis, x its width along y
         and y its height along z, centred on the axis, extruded along x."""
         u = self.u
-        if shape["profile"] == "polygon":
+        if profile is not None:
+            pass  # the type's profile, shared (IfcMaterialProfileSet)
+        elif shape["profile"] == "polygon":
             profile = self.m.createIfcArbitraryClosedProfileDef("AREA", None, self.closed([(u(px), u(py)) for px, py in shape["outline"]]))
         else:
-            centre = self.m.createIfcAxis2Placement2D(self.point(0.0, 0.0), None)
-            if shape["profile"] == "rectangle":
-                profile = self.m.createIfcRectangleProfileDef("AREA", None, centre, u(shape["x"]), u(shape["y"]))
-            elif shape["profile"] == "circle":
-                profile = self.m.createIfcCircleProfileDef("AREA", None, centre, u(shape["radius"]))
-            else:
-                profile = self.section_profile(shape, centre)
+            profile = self.profile_def(shape, self.m.createIfcAxis2Placement2D(self.point(0.0, 0.0), None), shape.get("section"))
         if shape["along"] == "z":
             position = self.axis3(0, 0, 0)
         else:  # the profile's x across (the element's y), its y up (z), extruded along the element's x
