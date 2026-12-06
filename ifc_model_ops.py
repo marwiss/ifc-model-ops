@@ -35,7 +35,7 @@ import sys
 import threading
 
 FORM = "dataspatium-tools/1"
-__version__ = "1.18.0"
+__version__ = "1.19.0"
 
 
 class ModelOpsError(Exception):
@@ -785,6 +785,17 @@ class _ChangeSet:
             changed in place, keeping its GlobalId: the geometry made anew in the type's Body map, which its doors and windows map,
             the lining and panel properties written anew, and the doors and windows kept flush with their wall's face
             (op_edit_fill_type, fill_type_facts); define_type's door and window geometry takes lining_thickness and frame_depth too.
+
+    Since 1.19.0 (catalogue 1.15.0; Dataspatium's PLAN 28 step 4, phase 5 of modelling: rooms, zones and systems), one new
+    operation:
+
+        set_group {kind, name, ids, predefined_type, long_name, remove}
+            a zone (IfcZone) of spaces, such as a flat or a fire compartment, or a system of elements: an IfcDistributionSystem
+            when predefined_type is a value of its enumeration (HEATING, VENTILATION, ELECTRICAL ...), an IfcBuildingSystem when it
+            is one of that one's (LOADBEARING, OUTERSHELL ...), an IfcSystem without one (and in IFC2X3, with ObjectType); the
+            members assigned by an IfcRelAssignsToGroup, and a system serving the buildings they stand in by an
+            IfcRelServicesBuildings. The group of the kind and name is changed in place; remove true takes the members given out of
+            it, and an empty group goes (op_set_group).
 
     Since 1.12.1 (catalogue 1.8.0), no new operation: a type's origin in IFC2X3 is that schema's IfcLibraryReference (Location,
     ItemReference, Name) listed by its IfcLibraryInformation (library_reference, library_info, drop_unused), and purge_unused
@@ -4017,6 +4028,147 @@ class _ChangeSet:
                 self.register(rel, ref=False)
         for e in elements:
             self.touch(e)
+
+    def group_class(self, kind, predefined):
+        """The class set_group gives a group of `kind` with `predefined`: IfcZone for a zone (which takes no type); for a system
+        IfcDistributionSystem when its enumeration has the value (heating, ventilation, electricity ...), else IfcBuildingSystem
+        when that one's has it (load bearing, outer shell, fenestration ...), and IfcSystem without one. IFC2X3 has neither
+        subtype, so there a system is an IfcSystem whose ObjectType names its type."""
+        if kind == "zone":
+            if predefined is not None:
+                raise DataspatiumError("a zone takes no predefined_type; leave it null")
+            return "IfcZone"
+        if predefined is None:
+            return "IfcSystem"
+        if predefined in ("USERDEFINED", "NOTDEFINED"):
+            raise DataspatiumError("predefined_type must name the system's type, such as HEATING or LOADBEARING; null for a system of no type")
+        if self.m.schema == "IFC2X3":
+            return "IfcSystem"
+        offered = []
+        for cls in ("IfcDistributionSystem", "IfcBuildingSystem"):
+            decl = _ifc_declaration(self.schema_def(), cls)
+            items = _ifc_enum_items(decl) if decl is not None else None
+            if items and predefined in items:
+                return cls
+            offered += [i for i in items or () if i not in ("USERDEFINED", "NOTDEFINED")]
+        raise DataspatiumError("%s is the type of no system in %s; it takes %s, or null" % (predefined, self.schema_def().name(), ", ".join(offered)))
+
+    def group_members(self, group, elements):
+        """set_group's members checked against the group: a zone groups spaces, spatial zones and other zones; a distribution
+        system distribution elements (IfcDistributionElement); another system elements (IfcElement), never openings."""
+        for e in elements:
+            label = "%s #%d %r" % (e.is_a(), e.id(), _ifc_text(getattr(e, "Name", None)) or "")
+            if e == group:
+                raise DataspatiumError("%s cannot be a member of itself" % label)
+            if group.is_a("IfcZone"):
+                if not any(e.is_a(c) for c in ("IfcSpace", "IfcSpatialZone", "IfcZone")):
+                    raise DataspatiumError("%s is not a space: a zone groups spaces (IfcSpace), spatial zones and zones" % label)
+            elif group.is_a("IfcDistributionSystem"):
+                if not e.is_a("IfcDistributionElement"):
+                    raise DataspatiumError("%s is not a distribution element: a %s system groups ducts, pipes, cables, terminals and the like; give it another type, or none" % (label, group.PredefinedType))
+            elif not e.is_a("IfcElement") or e.is_a("IfcFeatureElement"):
+                raise DataspatiumError("%s is not an element: a system groups elements" % label)
+
+    def buildings_of(self, elements):
+        """The buildings the elements stand in, through their storeys or spaces and the aggregation above them, in order."""
+        import ifcopenshell.util.element as el
+        out = []
+        for e in elements:
+            at, seen = el.get_container(e) or (e if self.spatial(e) else None), 0
+            while at is not None and not at.is_a("IfcBuilding") and seen < 16:
+                at, seen = el.get_aggregate(at), seen + 1
+            if at is not None and at.is_a("IfcBuilding") and at not in out:
+                out.append(at)
+        return out
+
+    def op_set_group(self, op):
+        """A zone or a system (1.19.0): an IfcZone of spaces, such as a flat or a fire compartment, or a system of elements, such as
+        a heating system (IfcDistributionSystem) or the load-bearing structure (IfcBuildingSystem), its members assigned by an
+        IfcRelAssignsToGroup and a system serving the buildings they stand in by an IfcRelServicesBuildings. The model's group of
+        the kind and name is changed in place, so a second call adds members (and a long_name or predefined_type given changes it);
+        with remove true the members given leave it, and a group without members goes with its relations."""
+        import ifcopenshell.guid
+        kind = str(op.get("kind") or "").strip().lower()
+        if kind not in ("zone", "system"):
+            raise DataspatiumError("kind must be zone or system")
+        name = str(op.get("name") or "").strip()[:200]
+        if not name:
+            raise DataspatiumError("name is required: the zone's or system's name, such as Lgh 1101 or VS1")
+        predefined = str(op.get("predefined_type") or "").strip().upper() or None
+        long_name = str(op.get("long_name") or "").strip()[:200] or None
+        elements = self.elements(op)
+        family = (lambda g: g.is_a("IfcZone")) if kind == "zone" else (lambda g: not g.is_a("IfcZone") and not g.is_a("IfcStructuralAnalysisModel"))
+        group = next((g for g in self.m.by_type("IfcZone" if kind == "zone" else "IfcSystem") if family(g) and _ifc_text(g.Name) == name), None)
+        rel = next((r for r in (group.IsGroupedBy if group is not None else ()) or ()), None)
+        if op.get("remove"):
+            if group is None:
+                raise DataspatiumError("the model has no %s named %r" % (kind, name))
+            gone = {e.id() for e in elements}
+            left = [o for o in (rel.RelatedObjects if rel is not None else ()) if o.id() not in gone]
+            for e in elements:
+                self.touch(e)
+            if left:
+                rel.RelatedObjects = left
+                self.serve(group, left)
+                self.touch(group)
+                return
+            for r in list(getattr(group, "ServicesBuildings", None) or ()) + ([rel] if rel is not None else []):
+                self.m.remove(r)
+            self.deleted.append(self.record(group))
+            self.m.remove(group)
+            return
+        cls = self.group_class(kind, predefined)
+        if group is None:
+            group = self.root(cls, name)
+            self.register(group, ref=False)
+        elif predefined is not None and not group.is_a(cls):
+            raise DataspatiumError("the model's %s %r is an %s, which cannot take %s; give the new one another name" % (kind, name, group.is_a(), predefined))
+        else:
+            self.touch(group)
+        if predefined is not None:
+            if self.m.schema == "IFC2X3" and kind == "system":
+                group.ObjectType = predefined
+                self.notes.append("IFC2X3 has no IfcDistributionSystem or IfcBuildingSystem: the system %r is an IfcSystem whose ObjectType says %s" % (name, predefined))
+            else:
+                self.predefined(group, predefined)
+        if long_name is not None:
+            if any(a.name() == "LongName" for a in self.check_class(group.is_a()).all_attributes()):
+                group.LongName = long_name
+            else:
+                self.notes.append("%s has no LongName in %s, so the long name of %r is left out" % (group.is_a(), self.schema_def().name(), name))
+        self.group_members(group, elements)
+        on = {o.id() for o in (rel.RelatedObjects if rel is not None else ())}
+        new = [e for e in elements if e.id() not in on]
+        if new:
+            if rel is not None:
+                rel.RelatedObjects = list(rel.RelatedObjects) + new
+            else:
+                rel = self.m.create_entity("IfcRelAssignsToGroup", GlobalId=ifcopenshell.guid.new(), OwnerHistory=self.owner, RelatedObjects=new, RelatingGroup=group)
+                self.register(rel, ref=False)
+        if kind == "system":
+            self.serve(group, list(rel.RelatedObjects))
+        for e in elements:
+            self.touch(e)
+
+    def serve(self, group, members):
+        """A system's IfcRelServicesBuildings made to name the buildings its members stand in (none: the relation goes); a zone
+        serves nothing."""
+        import ifcopenshell.guid
+        if group.is_a("IfcZone"):
+            return
+        buildings = self.buildings_of(members)
+        rels = list(getattr(group, "ServicesBuildings", None) or ())
+        if not buildings:
+            for r in rels:
+                self.m.remove(r)
+            return
+        if rels:
+            rels[0].RelatedBuildings = buildings
+            for r in rels[1:]:
+                self.m.remove(r)
+        else:
+            rel = self.m.create_entity("IfcRelServicesBuildings", GlobalId=ifcopenshell.guid.new(), OwnerHistory=self.owner, RelatingSystem=group, RelatedBuildings=buildings)
+            self.register(rel, ref=False)
 
     def op_set_responsible_party(self, op):
         """The organisation that answers for the model, its role, designation and contact (see the class's documentation): one

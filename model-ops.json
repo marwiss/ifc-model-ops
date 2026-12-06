@@ -1,5 +1,5 @@
 {
-  "catalogue": "1.14.0",
+  "catalogue": "1.15.0",
   "form": "dataspatium-tools/1",
   "ifcopenshell": {
     "tested": ["0.9.0.post1", "0.9.1"]
@@ -31,7 +31,7 @@
       "value": 500,
       "unit": "count",
       "applies": "both",
-      "where": "ids of set_properties, set_classification, assign, transform_elements, rotate_elements, mirror_elements, copy_elements, delete_elements, set_document and change_type; materials of set_classification and remove_classification"
+      "where": "ids of set_properties, set_classification, assign, transform_elements, rotate_elements, mirror_elements, copy_elements, delete_elements, set_document, set_group and change_type; materials of set_classification and remove_classification"
     },
     "max_parents": {
       "value": 16,
@@ -255,6 +255,10 @@
     "roof_shapes": {
       "values": ["gable", "hip", "shed", "flat", "gambrel", "mansard"],
       "where": "create_roof: shape"
+    },
+    "group_kinds": {
+      "values": ["zone", "system"],
+      "where": "set_group: kind"
     },
     "type_kinds": {
       "values": [
@@ -3604,6 +3608,94 @@
             "location": "https://example.org/details/A-50-001",
             "description": null
           }
+        }
+      ]
+    },
+    {
+      "name": "set_group",
+      "since": "1.19.0",
+      "effect": "change",
+      "ref": "none",
+      "server": true,
+      "summary": "Group spaces into a zone, such as a flat or a fire compartment, or elements into a system, such as a heating system.",
+      "description": "Group elements (ids or refs) under a name: kind zone makes an IfcZone of spaces (IfcSpace, also spatial zones and other zones), such as a flat, a fire compartment or a tenancy; kind system makes a system of elements. predefined_type is the system's type in IFC's words when the brief gives it: a value of IfcDistributionSystemEnum (such as HEATING, VENTILATION, DOMESTICCOLDWATER, DRAINAGE, ELECTRICAL, LIGHTING, FIREPROTECTION) makes an IfcDistributionSystem of distribution elements (ducts, pipes, cables, terminals and the like), a value of IfcBuildingSystemEnum (such as LOADBEARING, OUTERSHELL, FENESTRATION, SHADING) an IfcBuildingSystem of elements; null makes an IfcSystem, and a zone takes null. long_name is the group's long name (LongName; IfcSystem and IFC2X3's zones have none, which a note says), or null. Written in IFC as an IfcRelAssignsToGroup, and for a system an IfcRelServicesBuildings to the buildings its members stand in. The model's zone or system of the same name is changed in place, so a second call adds members and changes the long name or type given. With remove true the members given leave the group, and a group without members is removed with its relations.",
+      "operation": {
+        "type": "object",
+        "description": "predefined_type is null for a zone, and never USERDEFINED or NOTDEFINED.",
+        "properties": {
+          "tool": {
+            "const": "set_group"
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["zone", "system"],
+            "x-enum": "group_kinds"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "pattern": "\\S"
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": ["integer", "string"],
+              "minimum": 1,
+              "pattern": "^([0-9A-Za-z_$]{22}|new-[1-9][0-9]*)$"
+            },
+            "minItems": 1,
+            "maxItems": 500
+          },
+          "predefined_type": {
+            "type": ["string", "null"],
+            "pattern": "^[A-Z]+$"
+          },
+          "long_name": {
+            "type": ["string", "null"],
+            "maxLength": 200
+          },
+          "remove": {
+            "type": "boolean"
+          }
+        },
+        "required": ["tool", "kind", "name", "ids", "predefined_type", "long_name"],
+        "additionalProperties": false
+      },
+      "tool": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": ["integer", "string"]
+            }
+          },
+          "predefined_type": {
+            "type": ["string", "null"]
+          },
+          "long_name": {
+            "type": ["string", "null"]
+          },
+          "remove": {
+            "type": ["boolean", "null"]
+          }
+        }
+      },
+      "limits": ["max_ids", "text_length"],
+      "examples": [
+        {
+          "tool": {"kind": "zone", "name": "Lgh 1101", "ids": [412, 413, 414], "predefined_type": null, "long_name": "Flat of two rooms and a kitchen", "remove": null},
+          "operation": {"tool": "set_group", "kind": "zone", "name": "Lgh 1101", "ids": [412, 413, 414], "predefined_type": null, "long_name": "Flat of two rooms and a kitchen"}
+        },
+        {
+          "tool": {"kind": "system", "name": "VS1", "ids": [530, 531], "predefined_type": "HEATING", "long_name": "Radiator circuit", "remove": null},
+          "operation": {"tool": "set_group", "kind": "system", "name": "VS1", "ids": [530, 531], "predefined_type": "HEATING", "long_name": "Radiator circuit"}
         }
       ]
     },

@@ -807,6 +807,69 @@ class MaterialClassificationTest(unittest.TestCase):
                 self.assertIn(words, str(caught.exception))
 
 @unittest.skipUnless(HAS_IFCOPENSHELL, "needs IfcOpenShell")
+class GroupTest(unittest.TestCase):
+    """set_group (1.19.0): a zone of spaces and systems of elements, grouped by an IfcRelAssignsToGroup, a system serving its
+    building, changed in place by name and taken apart again."""
+    CORNERS = [[0, 0], [8, 0], [8, 6], [0, 6]]
+    BASE = [{"tool": "create_storeys_and_grid", "storeys": [{"name": "Plan 1", "elevation": 0}], "grid": None}] + [
+        {"tool": "create_wall", "storey": "Plan 1", "start": a, "end": b, "thickness": 0.2, "height": 3}
+        for a, b in zip(CORNERS, CORNERS[1:] + CORNERS[:1])] + [
+        {"tool": "create_wall", "storey": "Plan 1", "start": [4, 0], "end": [4, 6], "thickness": 0.1, "height": 3},
+        {"tool": "create_spaces", "storey": "Plan 1", "rooms": [{"at": [2, 3], "index": None, "name": "Kök", "long_name": None, "number": "101"},
+                                                               {"at": [6, 3], "index": None, "name": "Rum", "long_name": None, "number": "102"}]},
+        {"tool": "create_element", "storey": "Plan 1", "ifc_class": "IfcSanitaryTerminal", "predefined_type": "SINK", "object_type": None,
+         "type": None, "name": "Diskho", "at": [1, 1], "z": 0.9, "rotation": None, "shape": {"profile": "rectangle", "x": 0.6, "y": 0.5,
+         "radius": None, "outline": None, "depth": 0.2, "along": None}, "stair": None, "part_of": None, "host": None}]
+
+    @staticmethod
+    def group(kind, name, ids, predefined=None, long_name=None, remove=False):
+        op = {"tool": "set_group", "kind": kind, "name": name, "ids": ids, "predefined_type": predefined, "long_name": long_name}
+        if remove:
+            op["remove"] = True
+        return op
+
+    def test_zone_and_systems(self):
+        model = base_model()
+        cs = core.ChangeSet(model)
+        cs.apply(self.BASE + [self.group("zone", "Lgh 1101", ["new-6", "new-7"], long_name="Lägenhet 1101"),
+                              self.group("system", "Spillvatten", ["new-8"], "DRAINAGE"),
+                              self.group("system", "Stomme", ["new-1", "new-2"], "LOADBEARING"),
+                              self.group("system", "Övrigt", ["new-5"])])
+        zone = model.by_type("IfcZone")[0]
+        self.assertEqual((zone.Name, zone.LongName), ("Lgh 1101", "Lägenhet 1101"))
+        self.assertEqual(sorted(s.Name for r in zone.IsGroupedBy for s in r.RelatedObjects), ["101", "102"])
+        self.assertFalse(getattr(zone, "ServicesBuildings", None), "a zone serves nothing")
+        systems = {s.Name: s for s in model.by_type("IfcSystem") if not s.is_a("IfcZone")}
+        self.assertEqual({k: (v.is_a(), getattr(v, "PredefinedType", None)) for k, v in systems.items()},
+                         {"Spillvatten": ("IfcDistributionSystem", "DRAINAGE"), "Stomme": ("IfcBuildingSystem", "LOADBEARING"), "Övrigt": ("IfcSystem", None)})
+        building = model.by_type("IfcBuilding")[0]
+        for s in systems.values():
+            self.assertEqual([b for r in s.ServicesBuildings for b in r.RelatedBuildings], [building], s.Name)
+        # The same zone again: one more member, the same group and relation.
+        before = zone.IsGroupedBy[0].GlobalId
+        cs.apply([self.group("system", "Stomme", ["new-3"])])
+        self.assertEqual(len(systems["Stomme"].IsGroupedBy[0].RelatedObjects), 3)
+        self.assertEqual(zone.IsGroupedBy[0].GlobalId, before)
+        # Taken apart: one member leaves, then the last, and the group goes with its relations.
+        cs.apply([self.group("zone", "Lgh 1101", ["new-6"], remove=True)])
+        self.assertEqual([s.Name for s in zone.IsGroupedBy[0].RelatedObjects], ["102"])
+        cs.apply([self.group("system", "Spillvatten", ["new-8"], remove=True)])
+        self.assertEqual([s.Name for s in model.by_type("IfcDistributionSystem")], [])
+        self.assertEqual(len(model.by_type("IfcRelServicesBuildings")), 2)
+        for bad, words in ((self.group("zone", "Z", ["new-1"]), "is not a space"),
+                           (self.group("zone", "Z", ["new-6"], "HEATING"), "takes no predefined_type"),
+                           (self.group("system", "V", ["new-1"], "HEATING"), "not a distribution element"),
+                           (self.group("system", "V", ["new-8"], "TEAPOT"), "the type of no system"),
+                           (self.group("system", "Stomme", ["new-1"], "HEATING"), "cannot take HEATING"),
+                           (self.group("system", "V", ["new-6"]), "not an element"),
+                           (self.group("zone", "Okänd", ["new-6"], remove=True), "no zone named")):
+            with self.subTest(words=words):
+                with self.assertRaises(core.ModelOpsError) as caught:
+                    cs.apply([bad])
+                self.assertIn(words, str(caught.exception))
+
+
+@unittest.skipUnless(HAS_IFCOPENSHELL, "needs IfcOpenShell")
 class DocumentTest(unittest.TestCase):
     """set_document (1.9.0): a reference to a document outside the model, such as the detailed plan on the IfcSite, written as an
     IfcDocumentReference related by an IfcRelAssociatesDocument, reused by its identification and taken off again."""
