@@ -61,9 +61,9 @@ for every program that models through them: buttons and the mouse, code and AI, 
   (installed as `ifc_model_ops.json` beside the module), which `ifc_model_ops.catalogue()` reads. It has no dependencies: install
   IfcOpenShell yourself (the core is tested with 0.9.0.post1 and 0.9.1). Lock a tag, for example with uv:
 
-      uv add "ifc-model-ops @ git+https://github.com/marwiss/ifc-model-ops@v1.19.0"
+      uv add "ifc-model-ops @ git+https://github.com/marwiss/ifc-model-ops@v1.19.1"
 
-  or with pip: `pip install "ifc-model-ops @ git+https://github.com/marwiss/ifc-model-ops@v1.19.0"`. The licence's attribution
+  or with pip: `pip install "ifc-model-ops @ git+https://github.com/marwiss/ifc-model-ops@v1.19.1"`. The licence's attribution
   (below) applies to every program that installs it.
 - **A material's class** (1.8.0, catalogue 1.4.0): `set_classification` and `remove_classification` take `materials`, the names
   of the model's materials, beside `ids` or instead of them. IfcRelAssociatesClassification relates no resource, and
@@ -129,6 +129,8 @@ for every program that models through them: buttons and the mouse, code and AI, 
 - **Zones and systems** (1.19.0, catalogue 1.15.0): `set_group` groups spaces into a zone (IfcZone), such as a flat or a fire
   compartment, or elements into a system: an IfcDistributionSystem or IfcBuildingSystem by `predefined_type`, else an IfcSystem,
   serving the buildings its members stand in. A second call with the same name adds members; `remove` takes them out again.
+- **A type's rectangle or circle named** (1.19.1): `define_type`'s profile names an IfcRectangleProfileDef or IfcCircleProfileDef
+  by its `section`, such as L40 90x225, when one is given, as it does a section's, and by the type's name otherwise.
 - **Next:** the AI tools, constants and the operation reference generated from the catalogue.
 
 Check the catalogue and the core from the repository's root (Python 3.11 or later; the tests that apply operations need

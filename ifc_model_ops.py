@@ -35,7 +35,7 @@ import sys
 import threading
 
 FORM = "dataspatium-tools/1"
-__version__ = "1.19.0"
+__version__ = "1.19.1"
 
 
 class ModelOpsError(Exception):
@@ -4492,7 +4492,9 @@ class _ChangeSet:
         if shape["profile"] in ("polygon", "type"):
             raise DataspatiumError("a type's profile is a rectangle, a circle or a section")
         centre = self.m.createIfcAxis2Placement2D(self.point(0.0, 0.0), None)
-        profile = self.profile_def(shape, centre, shape.get("section") or name)
+        # A rectangle or circle keeps its designation too (such as L40 90x225 for glulam), which element_shape leaves to sections.
+        label = shape.get("section") or str(given.get("section") or "").strip()[:60] or name
+        profile = self.profile_def(shape, centre, label)
         mat = self.named_material(material, category) if material else None
         item = self.m.create_entity("IfcMaterialProfile", Name=name, Material=mat, Profile=profile)
         self.associate(t, self.m.create_entity("IfcMaterialProfileSet", Name=name, MaterialProfiles=[item]))
