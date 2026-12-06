@@ -35,7 +35,7 @@ import sys
 import threading
 
 FORM = "dataspatium-tools/1"
-__version__ = "1.19.1"
+__version__ = "1.20.0"
 
 
 class ModelOpsError(Exception):
@@ -785,6 +785,13 @@ class _ChangeSet:
             changed in place, keeping its GlobalId: the geometry made anew in the type's Body map, which its doors and windows map,
             the lining and panel properties written anew, and the doors and windows kept flush with their wall's face
             (op_edit_fill_type, fill_type_facts); define_type's door and window geometry takes lining_thickness and frame_depth too.
+
+    Since 1.20.0 (catalogue 1.16.0; phase 6: stairs that turn back), one more field:
+
+        create_element {ifc_class: IfcStair, ..., stair: {..., turn: left | right, first, angle: 90 | 180}}
+            with angle 180 a half-turn stair (HALF_TURN_STAIR): `first` risers up to a landing as long as the flights are wide and
+            twice as wide, then the rest back beside the first flight on its left or right (create_stair). angle 90, the
+            default, is the quarter-turn stair of 1.17.0.
 
     Since 1.19.0 (catalogue 1.15.0; Dataspatium's PLAN 28 step 4, phase 5 of modelling: rooms, zones and systems), one new
     operation:
@@ -5474,8 +5481,9 @@ class _ChangeSet:
         flight. With turn (1.17.0) it is a quarter-turn stair (QUARTER_TURN_STAIR): its first `first` risers (half, rounded down, when
         not given; at least two in each flight) rise to a square landing as wide as the flights, its top at their height, and the
         rest rise from the landing's left or right side, turned a quarter that way; the top landing, if any, follows the second
-        flight. The parts get no refs, and their base quantities follow (qto_flight, qto_slab); a railing is create_element's part_of
-        the stair."""
+        flight. With angle 180 (1.20.0) it is a half-turn stair (HALF_TURN_STAIR): the landing is as long as the flights are wide and
+        twice as wide, and the second flight rises from its near edge back beside the first, on its left or right. The parts get no
+        refs, and their base quantities follow (qto_flight, qto_slab); a railing is create_element's part_of the stair."""
         import ifcopenshell.api.aggregate
         import ifcopenshell.api.pset
         if op.get("shape") is not None:
@@ -5503,6 +5511,15 @@ class _ChangeSet:
         first = st.get("first")
         if turn is None and first is not None:
             raise DataspatiumError("stair.first is the risers before the turn; leave it null for a straight stair")
+        angle = st.get("angle")
+        if isinstance(angle, float) and angle.is_integer():
+            angle = int(angle)
+        if turn is None and angle is not None:
+            raise DataspatiumError("stair.angle is how far the stair turns; leave it null for a straight stair")
+        if angle is None:
+            angle = 90
+        if angle not in (90, 180) or isinstance(angle, bool):
+            raise DataspatiumError("stair.angle must be 90 (a quarter turn), 180 (a half turn) or null")
         if turn is not None:
             if first is None:
                 first = n // 2
@@ -5510,10 +5527,10 @@ class _ChangeSet:
                 first = int(first)
             if not isinstance(first, int) or isinstance(first, bool) or not 2 <= first <= n - 2:
                 raise DataspatiumError("stair.first must be a whole number from 2 to %d, so that each flight has at least two risers" % (n - 2))
-        straight = "STRAIGHT_RUN_STAIR" if turn is None else "QUARTER_TURN_STAIR"
+        straight = "STRAIGHT_RUN_STAIR" if turn is None else "QUARTER_TURN_STAIR" if angle == 90 else "HALF_TURN_STAIR"
         value = str(op.get("predefined_type") or "").strip().upper() or straight
         if value != straight:
-            raise DataspatiumError("create_element makes straight stairs of one flight and, with stair.turn, quarter-turn stairs of two: predefined_type %s or null" % straight)
+            raise DataspatiumError("create_element makes straight stairs of one flight and, with stair.turn, quarter-turn and half-turn stairs of two: predefined_type %s or null" % straight)
         storey = self.storey(op.get("storey"))
         x, y = _cs_xy(op.get("at"), "at")
         z = _cs_num(op, "z", 0.0)
@@ -5546,23 +5563,33 @@ class _ChangeSet:
                     setattr(flight, key, v)
             parts.append(flight)
             flights.append((flight, k))
-        def add_landing(length, x0, y0, z_top, dx=1.0, dy=0.0):
-            """A landing `length` along (dx, dy) and the flights' width across, from the middle of its near edge at (x0, y0), its top at z_top."""
+        def add_landing(length, x0, y0, z_top, dx=1.0, dy=0.0, across=None):
+            """A landing `length` along (dx, dy) and `across` (the flights' width) across, from the middle of its near edge at (x0, y0), its top at z_top."""
+            across = width if across is None else across
             slab = self.root("IfcSlab", "%s %d" % (name, len(parts) + 1))
             slab.ObjectPlacement = self.placement(stair.ObjectPlacement, self.u(x0), self.u(y0), 0, dx, dy)
-            slab.Representation = self.box(self.u(length), self.u(width), self.u(t), 0.0, -self.u(width) / 2.0, self.u(z_top - t))
+            slab.Representation = self.box(self.u(length), self.u(across), self.u(t), 0.0, -self.u(across) / 2.0, self.u(z_top - t))
             self.predefined(slab, "LANDING")
             parts.append(slab)
         if turn is None:
             add_flight(n, 0, 0, 0, 1.0, 0.0)
             top = ((n - 1) * g, 0.0, 1.0, 0.0)
-        else:
+        elif angle == 90:
             run = (first - 1) * g  # the first flight's last riser is the turning landing's front edge
             add_flight(first, 0, 0, 0, 1.0, 0.0)
             add_landing(width, run, 0.0, first * h)
             side = 1.0 if turn == "left" else -1.0
             add_flight(n - first, run + width / 2.0, side * width / 2.0, first * h, 0.0, side)
             top = (run + width / 2.0, side * (width / 2.0 + (n - first - 1) * g), 0.0, side)
+        else:
+            # A half turn: the landing spans both flights, and the second flight rises from its near edge back along -x, beside the
+            # first on its left or right (its middle a flight's width away).
+            run = (first - 1) * g
+            side = 1.0 if turn == "left" else -1.0
+            add_flight(first, 0, 0, 0, 1.0, 0.0)
+            add_landing(width, run, side * width / 2.0, first * h, across=2.0 * width)
+            add_flight(n - first, run, side * width, first * h, -1.0, 0.0)
+            top = (run - (n - first - 1) * g, side * width, -1.0, 0.0)
         if landing is not None:
             add_landing(landing, top[0], top[1], n * h, top[2], top[3])
         ifcopenshell.api.aggregate.assign_object(self.m, products=parts, relating_object=stair)
