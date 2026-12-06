@@ -4199,12 +4199,12 @@ class _ChangeSet:
         when none is given. With remove true the objects given leave it, and an approval that approves nothing goes with its
         relations. No person is written: who approved is the server's journal and signature (ADR 0039 at Dataregium)."""
         import ifcopenshell.guid
-        text = lambda key, n=255: str(op.get(key) or "").strip()[:n] or None  # noqa: E731
+        text = lambda key, n=200: str(op.get(key) or "").strip()[:n] or None  # noqa: E731
         name = text("name")
         if not name:
             raise DataspatiumError("name is required: the approval's name, such as Release of control area B2")
         identifier = text("identifier")
-        status, level, description = text("status"), text("level"), text("description", 1000)
+        status, level, description = text("status"), text("level"), text("description")
         date = text("date", 10)
         if date is not None and not re.match(r"^\d{4}-\d{2}-\d{2}$", date):
             raise DataspatiumError("date must be YYYY-MM-DD, or null")

@@ -43,7 +43,7 @@
       "value": 200,
       "unit": "characters",
       "applies": "validator",
-      "where": "the texts the validator cuts to this length: names, descriptions, long names, materials, object_type, pset and property names, the classification's fields (set_classification and remove_classification), set_material's material and resource, storey, crs and site_name"
+      "where": "the texts the validator cuts to this length: names, descriptions, long names, set_approval's texts, materials, object_type, pset and property names, the classification's fields (set_classification and remove_classification), set_material's material and resource, storey, crs and site_name"
     },
     "property_value_length": {
       "value": 1000,
@@ -3722,24 +3722,24 @@
           },
           "name": {
             "type": "string",
-            "maxLength": 255,
+            "maxLength": 200,
             "pattern": "\\S"
           },
           "identifier": {
             "type": ["string", "null"],
-            "maxLength": 255
+            "maxLength": 200
           },
           "status": {
             "type": ["string", "null"],
-            "maxLength": 255
+            "maxLength": 200
           },
           "level": {
             "type": ["string", "null"],
-            "maxLength": 255
+            "maxLength": 200
           },
           "description": {
             "type": ["string", "null"],
-            "maxLength": 1000
+            "maxLength": 200
           },
           "date": {
             "type": ["string", "null"],
