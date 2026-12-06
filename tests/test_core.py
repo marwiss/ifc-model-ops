@@ -24,7 +24,7 @@ CS = core._ChangeSet
 # The limits the core holds with a constant of its own, by the catalogue's name.
 CONSTANTS = {"max_ids": CS.MAX_IDS, "max_parents": CS.MAX_PARENTS, "max_rooms": CS.MAX_ROOMS, "max_outline": CS.MAX_OUTLINE, "max_depth": CS.MAX_DEPTH,
              "curtain_max_height": CS.MAX_DEPTH, "max_layers_thickness": CS.MAX_LAYERS_THICKNESS, "min_wall_length": CS.MIN_WALL,
-             "max_layers": CS.MAX_LAYERS, "max_risers": CS.MAX_RISERS, "curtain_max_bays": CS.MAX_BAYS,
+             "max_layers": CS.MAX_LAYERS, "max_risers": CS.MAX_RISERS, "max_ramp_length": CS.MAX_RAMP_LENGTH, "curtain_max_bays": CS.MAX_BAYS,
              "curtain_max_rows": CS.MAX_ROWS, "curtain_max_panels": CS.MAX_PANELS}
 # The value lists the core keeps, by the catalogue's name.
 VALUE_LISTS = {"roof_shapes": list(CS.ROOF_TYPES), "material_categories": list(CS.MATERIAL_CATEGORIES),
@@ -175,6 +175,64 @@ class CoreTest(unittest.TestCase):
         self.assertTrue(all(len(g) == 22 for g in storey["dangling"]))
         self.assertEqual(storey["unread_walls"], [])
         self.assertFalse(storey["closed"])
+
+
+class _Profile:
+    """A stand-in for an IFC profile entity: its class and attributes."""
+
+    def __init__(self, cls, **attrs):
+        self.cls, self.Position = cls, None
+        self.__dict__.update(attrs)
+
+    def is_a(self, name=None):
+        parents = {"IfcRectangleHollowProfileDef": "IfcRectangleProfileDef", "IfcCircleHollowProfileDef": "IfcCircleProfileDef"}
+        return self.cls if name is None else name in (self.cls, parents.get(self.cls))
+
+
+class SectionTest(unittest.TestCase):
+    """create_element's sections (1.14.0): their sizes checked, and the areas and outlines of IFC's parameterized profiles."""
+
+    def section(self, profile, **shape):
+        return CS.element_section(CS.__new__(CS), dict(shape, profile=profile), profile)
+
+    def test_sizes(self):
+        ipe = self.section("i", x=0.15, y=0.3, wall=0.0071, flange=0.0107, fillet=0.015, section=" IPE 300 ")
+        self.assertEqual(ipe, {"x": 0.15, "y": 0.3, "wall": 0.0071, "flange": 0.0107, "fillet": 0.015, "section": "IPE 300"})
+        self.assertEqual(self.section("circle_hollow", radius=0.05, wall=0.004)["radius"], 0.05)
+        self.assertIsNone(self.section("l", x=0.1, y=0.1, wall=0.01)["flange"])
+        for profile, shape, words in (("i", dict(x=0.15, y=0.3, flange=0.01), "wall is required"),
+                                      ("i", dict(x=0.15, y=0.3, wall=0.007), "flange is required"),
+                                      ("i", dict(x=0.15, y=0.02, wall=0.007, flange=0.01), "too thick"),
+                                      ("u", dict(x=0.05, y=0.1, wall=0.06, flange=0.008), "less than the width"),
+                                      ("i", dict(x=0.15, y=0.3, wall=0.007, flange=0.01, fillet=0.08), "does not fit"),
+                                      ("l", dict(x=0.1, y=0.1, wall=0.01, flange=0.01), "one thickness"),
+                                      ("l", dict(x=0.1, y=0.05, wall=0.05), "both legs"),
+                                      ("rectangle_hollow", dict(x=0.1, y=0.1, wall=0.05), "no hollow"),
+                                      ("circle_hollow", dict(radius=0.05, wall=0.05), "less than the radius"),
+                                      ("circle_hollow", dict(radius=0.05, wall=0.004, fillet=0.001), "no fillet")):
+            with self.assertRaises(core.DataspatiumError, msg=(profile, shape)) as ctx:
+                self.section(profile, **shape)
+            self.assertIn(words, str(ctx.exception))
+
+    def test_faces(self):
+        import math
+        face = core._cs_param_face
+        # An I shape without fillets: two flanges and the web between them; its outline 4b + 2h - 2w.
+        a, p = face(_Profile("IfcIShapeProfileDef", OverallWidth=0.2, OverallDepth=0.3, WebThickness=0.01, FlangeThickness=0.02, FilletRadius=None))
+        self.assertAlmostEqual(a, 2 * 0.2 * 0.02 + 0.26 * 0.01)
+        self.assertAlmostEqual(p, 4 * 0.2 + 2 * 0.3 - 2 * 0.01)
+        # Its four fillets add (4 - pi) r^2 and take 8r - 2 pi r off the outline.
+        a2, p2 = face(_Profile("IfcIShapeProfileDef", OverallWidth=0.2, OverallDepth=0.3, WebThickness=0.01, FlangeThickness=0.02, FilletRadius=0.01))
+        self.assertAlmostEqual(a2 - a, (4 - math.pi) * 1e-4)
+        self.assertAlmostEqual(p - p2, (8 - 2 * math.pi) * 0.01)
+        self.assertAlmostEqual(face(_Profile("IfcLShapeProfileDef", Depth=0.1, Width=0.08, Thickness=0.01, FilletRadius=None))[0], 0.01 * (0.18 - 0.01))
+        self.assertAlmostEqual(face(_Profile("IfcTShapeProfileDef", Depth=0.1, FlangeWidth=0.1, WebThickness=0.01, FlangeThickness=0.01, FilletRadius=None))[1], 0.4)
+        a, p = face(_Profile("IfcRectangleHollowProfileDef", XDim=0.1, YDim=0.2, WallThickness=0.005, InnerFilletRadius=None))
+        self.assertAlmostEqual(a, 0.02 - 0.09 * 0.19)
+        self.assertAlmostEqual(p, 0.6, msg="a tube's outside")
+        a, p = face(_Profile("IfcCircleHollowProfileDef", Radius=0.05, WallThickness=0.005))
+        self.assertAlmostEqual(a, math.pi * (0.0025 - 0.045 ** 2))
+        self.assertIsNone(face(_Profile("IfcRectangleProfileDef", XDim=1, YDim=1)), "a solid rectangle is read as before")
 
 
 @unittest.skipUnless(HAS_IFCOPENSHELL, "IfcOpenShell is not installed")

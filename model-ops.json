@@ -1,5 +1,5 @@
 {
-  "catalogue": "1.9.0",
+  "catalogue": "1.10.0",
   "form": "dataspatium-tools/1",
   "ifcopenshell": {
     "tested": ["0.9.0.post1", "0.9.1"]
@@ -1416,7 +1416,7 @@
       "ref": "one",
       "server": true,
       "summary": "Add a building element without a tool of its own, a straight stair, a straight ramp or a curtain wall.",
-      "description": "Add a building element that has no tool of its own, of the most specific IFC class: IfcColumn, IfcBeam, IfcMember, IfcFooting, IfcPile, IfcCovering, IfcRailing, IfcChimney, IfcShadingDevice, IfcSanitaryTerminal, IfcFurniture (IfcFurnishingElement in IFC2X3), IfcStair for a straight stair, IfcRamp for a straight ramp or IfcCurtainWall for a glass façade; never IfcBuildingElementProxy. predefined_type is a value of the class's list (search_ifc_class gives them), such as COLUMN; BEAM or LINTEL; STUD or RAFTER; PAD_FOOTING or STRIP_FOOTING; BORED or DRIVEN; FLOORING, CEILING, CLADDING, ROOFING or INSULATION; HANDRAIL, GUARDRAIL or BALUSTRADE; JALOUSIE or AWNING; WASHHANDBASIN or TOILETPAN; TABLE or BED; null for NOTDEFINED or the type's, and USERDEFINED only with object_type. type is the ref of a define_type step of the class's kind (column, beam, footing, covering, railing or curtain_wall) or a type's GlobalId or id. at is [x, y] metres in the storey's plane, z metres above the storey and rotation degrees counter-clockwise from x. shape is the body: profile rectangle (x by y metres), circle (radius) or polygon (outline, [x, y] corners in the storey's plane; at and rotation are then ignored), extruded depth metres. along z (the default) stands the profile in the plan centred on at and extrudes it up from z: a column, footing, pile, covering, chimney, sanitary terminal or furniture (give a footing or a pile a negative z to reach down). along x lays the profile across, centred on a line at height z, and extrudes it from at in the direction of rotation, x its width and y its height: a beam, member or railing. A covering with a type takes its depth from the type's layers, so leave depth null. part_of (a ref, GlobalId or id) makes the element a part of a whole, such as a railing of a stair: aggregated in it and on its storey, not in the storey itself, so leave storey null. host (only for IfcCovering) is the element or space it covers. For IfcStair shape is null and stair is the flight: risers (the number of risers, from 2), riser_height and tread_length in metres, width (default 1), thickness (the waist at right angles to the slope, at least riser_height; default 0.2) and landing (the length in metres of a landing at the top, or null); at is the foot of the first riser's middle and rotation the direction it rises, and the last riser is the front edge of the landing or of the floor above. For IfcRamp shape and stair are null and ramp is the flight: length (metres on the plan, at most max_ramp_length) and rise (metres, less than the length), width (default 1.2), thickness (at right angles to the slope, default 0.2) and landing (the length in metres of a landing at the top, or null); at is the foot of the ramp's middle and rotation the direction it rises; the slope is stated in Pset_RampFlightCommon, and whether it is allowed (such as at most 1:12) is for the checks to say. For IfcCurtainWall at, z, rotation, shape and stair are null and curtain is the façade, along its axis as a wall is: start and end [x, y] metres in the storey's plane, height (default 3) and base metres above the storey (default 0), and its even grid: bays, the number of bays along it, or bay_width, the most a bay is wide in metres, and rows or row_height up it the same way (both null: 1.5 m); predefined_type is null. The app makes its mullions and transoms (IfcMember MULLION) and its glass panels (IfcPlate CURTAIN_PANEL) as its parts, with the sizes and materials of its type (define_type curtain_wall; without one 0.05 × 0.15 m aluminium and 0.03 m glass), and sets its IsExternal from the topology, where it counts as a wall: let it meet the walls on their lines, as walls meet. Answers the ref of the element.",
+      "description": "Add a building element that has no tool of its own, of the most specific IFC class: IfcColumn, IfcBeam, IfcMember, IfcFooting, IfcPile, IfcCovering, IfcRailing, IfcChimney, IfcShadingDevice, IfcSanitaryTerminal, IfcFurniture (IfcFurnishingElement in IFC2X3), IfcStair for a straight stair, IfcRamp for a straight ramp or IfcCurtainWall for a glass façade; never IfcBuildingElementProxy. predefined_type is a value of the class's list (search_ifc_class gives them), such as COLUMN; BEAM or LINTEL; STUD or RAFTER; PAD_FOOTING or STRIP_FOOTING; BORED or DRIVEN; FLOORING, CEILING, CLADDING, ROOFING or INSULATION; HANDRAIL, GUARDRAIL or BALUSTRADE; JALOUSIE or AWNING; WASHHANDBASIN or TOILETPAN; TABLE or BED; null for NOTDEFINED or the type's, and USERDEFINED only with object_type. type is the ref of a define_type step of the class's kind (column, beam, footing, covering, railing or curtain_wall) or a type's GlobalId or id. at is [x, y] metres in the storey's plane, z metres above the storey and rotation degrees counter-clockwise from x. shape is the body: profile rectangle (x by y metres), circle (radius) or polygon (outline, [x, y] corners in the storey's plane; at and rotation are then ignored), extruded depth metres. A steel or timber section is IFC's own profile: i (an I or H section: x the flanges' width, y the depth, wall the web's thickness, flange the flanges'), u (a channel, as i), t (a tee, as i with one flange), l (an angle: x and y the legs, wall their thickness), rectangle_hollow (a rectangular tube, x by y, wall its thickness) or circle_hollow (a round tube, radius outside, wall); fillet is the root radius or null, and section the designation, such as HEA 200, IPE 300 or VKR 100x100x5, with its sizes as the standard tables give them in metres (the core looks up no tables); leave wall, flange, fillet and section out or null for the other profiles. along z (the default) stands the profile in the plan centred on at and extrudes it up from z: a column, footing, pile, covering, chimney, sanitary terminal or furniture (give a footing or a pile a negative z to reach down). along x lays the profile across, centred on a line at height z, and extrudes it from at in the direction of rotation, x its width and y its height: a beam, member or railing. A covering with a type takes its depth from the type's layers, so leave depth null. part_of (a ref, GlobalId or id) makes the element a part of a whole, such as a railing of a stair: aggregated in it and on its storey, not in the storey itself, so leave storey null. host (only for IfcCovering) is the element or space it covers. For IfcStair shape is null and stair is the flight: risers (the number of risers, from 2), riser_height and tread_length in metres, width (default 1), thickness (the waist at right angles to the slope, at least riser_height; default 0.2) and landing (the length in metres of a landing at the top, or null); at is the foot of the first riser's middle and rotation the direction it rises, and the last riser is the front edge of the landing or of the floor above. For IfcRamp shape and stair are null and ramp is the flight: length (metres on the plan, at most max_ramp_length) and rise (metres, less than the length), width (default 1.2), thickness (at right angles to the slope, default 0.2) and landing (the length in metres of a landing at the top, or null); at is the foot of the ramp's middle and rotation the direction it rises; the slope is stated in Pset_RampFlightCommon, and whether it is allowed (such as at most 1:12) is for the checks to say. For IfcCurtainWall at, z, rotation, shape and stair are null and curtain is the façade, along its axis as a wall is: start and end [x, y] metres in the storey's plane, height (default 3) and base metres above the storey (default 0), and its even grid: bays, the number of bays along it, or bay_width, the most a bay is wide in metres, and rows or row_height up it the same way (both null: 1.5 m); predefined_type is null. The app makes its mullions and transoms (IfcMember MULLION) and its glass panels (IfcPlate CURTAIN_PANEL) as its parts, with the sizes and materials of its type (define_type curtain_wall; without one 0.05 × 0.15 m aluminium and 0.03 m glass), and sets its IsExternal from the topology, where it counts as a wall: let it meet the walls on their lines, as walls meet. Answers the ref of the element.",
       "operation": {
         "type": "object",
         "description": "An IfcStair has at and stair (predefined_type STRAIGHT_RUN_STAIR or null); an IfcRamp has at and ramp, with shape and stair null (predefined_type STRAIGHT_RUN_RAMP or null), and only an IfcRamp carries ramp; an IfcCurtainWall has curtain and part_names, with at, z, rotation, shape, stair, part_of and host null (predefined_type NOTDEFINED, USERDEFINED or null); every other class has shape, and at unless the shape is a polygon. host is for an IfcCovering. USERDEFINED needs object_type.",
@@ -1474,11 +1474,11 @@
           },
           "shape": {
             "type": ["object", "null"],
-            "description": "A rectangle has x and y, a circle radius and a polygon outline (along z), the others null. depth is null only for an IfcCovering with a type of the model.",
+            "description": "A rectangle has x and y, a circle radius and a polygon outline (along z), the others null. A section (catalogue 1.10.0) has wall and, for i, u and t, flange; i, l, u, t and rectangle_hollow have x and y, circle_hollow radius; fillet and section are optional. Only a section carries wall, flange, fillet and section. depth is null only for an IfcCovering with a type of the model.",
             "properties": {
               "profile": {
                 "type": "string",
-                "enum": ["rectangle", "circle", "polygon"]
+                "enum": ["rectangle", "circle", "polygon", "i", "l", "u", "t", "rectangle_hollow", "circle_hollow"]
               },
               "x": {
                 "type": ["number", "null"],
@@ -1502,6 +1502,22 @@
                 },
                 "minItems": 3,
                 "maxItems": 500
+              },
+              "wall": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "flange": {
+                "type": ["number", "null"],
+                "exclusiveMinimum": 0
+              },
+              "fillet": {
+                "type": ["number", "null"],
+                "exclusiveMinimum": 0
+              },
+              "section": {
+                "type": ["string", "null"],
+                "maxLength": 60
               },
               "depth": {
                 "type": ["number", "null"],
@@ -1681,6 +1697,18 @@
                   "items": {"type": "number"}
                 }
               },
+              "wall": {
+                "type": ["number", "null"]
+              },
+              "flange": {
+                "type": ["number", "null"]
+              },
+              "fillet": {
+                "type": ["number", "null"]
+              },
+              "section": {
+                "type": ["string", "null"]
+              },
               "depth": {
                 "type": ["number", "null"]
               },
@@ -1840,6 +1868,63 @@
               "outline": null,
               "depth": 3,
               "along": "z"
+            },
+            "stair": null,
+            "part_of": null,
+            "host": null
+          }
+        },
+        {
+          "tool": {
+            "storey": "Plan 1",
+            "ifc_class": "IfcBeam",
+            "predefined_type": "BEAM",
+            "object_type": null,
+            "type": null,
+            "name": "B1",
+            "at": [0, 5],
+            "z": 2.85,
+            "rotation": 0,
+            "shape": {
+              "profile": "i",
+              "x": 0.15,
+              "y": 0.3,
+              "radius": null,
+              "outline": null,
+              "wall": 0.0071,
+              "flange": 0.0107,
+              "fillet": 0.015,
+              "section": "IPE 300",
+              "depth": 6,
+              "along": "x"
+            },
+            "stair": null,
+            "curtain": null,
+            "part_of": null,
+            "host": null
+          },
+          "operation": {
+            "tool": "create_element",
+            "storey": "Plan 1",
+            "ifc_class": "IfcBeam",
+            "predefined_type": "BEAM",
+            "object_type": null,
+            "name": "B1",
+            "at": [0, 5],
+            "z": 2.85,
+            "rotation": 0,
+            "shape": {
+              "profile": "i",
+              "x": 0.15,
+              "y": 0.3,
+              "radius": null,
+              "outline": null,
+              "wall": 0.0071,
+              "flange": 0.0107,
+              "fillet": 0.015,
+              "section": "IPE 300",
+              "depth": 6,
+              "along": "x"
             },
             "stair": null,
             "part_of": null,

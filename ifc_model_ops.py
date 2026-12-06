@@ -35,7 +35,7 @@ import sys
 import threading
 
 FORM = "dataspatium-tools/1"
-__version__ = "1.13.0"
+__version__ = "1.14.0"
 
 
 class ModelOpsError(Exception):
@@ -367,8 +367,47 @@ def _cs_placement(placement, depth=0):
     return None if parent is None else _cs_compose(parent, _cs_axes(placement.RelativePlacement))
 
 
+_CS_PARAM_SIZES = {"IfcIShapeProfileDef": ("OverallWidth", "OverallDepth"), "IfcLShapeProfileDef": ("Width", "Depth"),
+                   "IfcUShapeProfileDef": ("FlangeWidth", "Depth"), "IfcTShapeProfileDef": ("FlangeWidth", "Depth")}
+
+
+def _cs_param_face(profile):
+    """(area, perimeter) in the file's units of IFC's parameterized profiles create_element writes (the I, L, U and T shapes and
+    the rectangular and round tubes) from their own attributes, with the fillets at the roots (the inner corners of a rectangular
+    tube) and without edge radii or slopes; a tube's perimeter is its outside. None for another profile."""
+    f = lambda key: float(getattr(profile, key, None) or 0.0)
+    r = f("FilletRadius")
+    if profile.is_a("IfcIShapeProfileDef"):
+        b, h, w, t = f("OverallWidth"), f("OverallDepth"), f("WebThickness"), f("FlangeThickness")
+        return 2 * b * t + (h - 2 * t) * w + (4 - math.pi) * r * r, 4 * b + 2 * h - 2 * w + (2 * math.pi - 8) * r
+    if profile.is_a("IfcUShapeProfileDef"):
+        b, h, w, t = f("FlangeWidth"), f("Depth"), f("WebThickness"), f("FlangeThickness")
+        return 2 * b * t + (h - 2 * t) * w + (2 - math.pi / 2) * r * r, 4 * b + 2 * h - 2 * w + (math.pi - 4) * r
+    if profile.is_a("IfcTShapeProfileDef"):
+        b, h, w, t = f("FlangeWidth"), f("Depth"), f("WebThickness"), f("FlangeThickness")
+        return b * t + (h - t) * w + (2 - math.pi / 2) * r * r, 2 * b + 2 * h + (math.pi - 4) * r
+    if profile.is_a("IfcLShapeProfileDef"):
+        h, t = f("Depth"), f("Thickness")
+        b = f("Width") or h
+        return t * (b + h - t) + (1 - math.pi / 4) * r * r, 2 * b + 2 * h + (math.pi / 2 - 2) * r
+    if profile.is_a("IfcRectangleHollowProfileDef"):
+        x, y, t, ri = f("XDim"), f("YDim"), f("WallThickness"), f("InnerFilletRadius")
+        return x * y - (x - 2 * t) * (y - 2 * t) + (4 - math.pi) * ri * ri, 2 * (x + y)
+    if profile.is_a("IfcCircleHollowProfileDef"):
+        R, t = f("Radius"), f("WallThickness")
+        return math.pi * (R * R - (R - t) * (R - t)), 2 * math.pi * R
+    return None
+
+
 def _cs_profile_points(profile):
-    """The outer corners of a profile in its plane: rectangles and polyline outlines; [] for curves the app does not read."""
+    """The outer corners of a profile in its plane: rectangles (also a rectangular tube) and polyline outlines, and the bounding
+    box of an I, L, U or T shape; [] for curves the app does not read."""
+    sizes = _CS_PARAM_SIZES.get(profile.is_a())
+    if sizes is not None:
+        hy = float(getattr(profile, sizes[1]) or 0.0) / 2.0
+        hx = float(getattr(profile, sizes[0], None) or 0.0) / 2.0 or hy
+        m = _cs_axes(profile.Position)
+        return [_cs_at(m, (x, y, 0.0))[:2] for x, y in ((-hx, -hy), (hx, -hy), (hx, hy), (-hx, hy))]
     if profile.is_a("IfcRectangleProfileDef"):
         hx, hy = float(profile.XDim) / 2.0, float(profile.YDim) / 2.0
         m = _cs_axes(profile.Position)
@@ -717,6 +756,18 @@ class _ChangeSet:
             LANDING at the top as a stair's. shape and stair are null, and the rise is less than the length (steeper is a stair).
             The core states the slope and leaves the rules on it (such as BFS 2024:12, at most 1:12) to the checks (create_ramp).
             set_material gives a ramp's flight and landing the material as a stair's (stair_parts).
+
+    Since 1.14.0 (catalogue 1.10.0; Dataspatium's PLAN 28 step 3, phase 6: columns and beams with profiles), more shapes:
+
+        create_element {..., shape: {profile: i | l | u | t | rectangle_hollow | circle_hollow, x, y, radius, wall, flange, fillet,
+            section, depth, along}}
+            the element's body extruded from IFC's own parameterized profile (IfcIShapeProfileDef, IfcLShapeProfileDef,
+            IfcUShapeProfileDef, IfcTShapeProfileDef, IfcRectangleHollowProfileDef, IfcCircleHollowProfileDef) centred on its
+            bounding box as IFC places them: x the width (the flanges' or the horizontal leg's), y the depth, radius a round tube's
+            outer radius, wall the web's, leg's or tube's thickness, flange the flanges' thickness, fillet the root radius (the
+            inner corners' in a rectangular tube) or null, and section the designation (such as HEA 200) as the profile's
+            ProfileName. The core takes the sizes as given and looks up no tables. Columns, beams and members get their base
+            quantities from the profile's own area and outline (_cs_param_face); a tube's outer surface is its outside.
     """
 
     CREATES = ("create_wall", "create_slab", "create_roof", "create_opening", "create_spaces", "define_type", "create_element", "append_type", "copy_elements", "lift_type")
@@ -4899,6 +4950,8 @@ class _ChangeSet:
             out.update(x=_cs_num(shape, "x", positive=True), y=_cs_num(shape, "y", positive=True))
         elif profile == "circle":
             out.update(radius=_cs_num(shape, "radius", positive=True))
+        elif profile in self.SECTIONS:
+            out.update(self.element_section(shape, profile))
         elif profile == "polygon":
             if along != "z":
                 raise DataspatiumError("a polygon is an outline in the plan, so shape.along must be z")
@@ -4907,7 +4960,49 @@ class _ChangeSet:
                 raise DataspatiumError("shape.outline must be three to %d [x, y] corners in metres" % self.MAX_OUTLINE)
             out.update(outline=[_cs_xy(p, "shape.outline") for p in outline])
         else:
-            raise DataspatiumError("shape.profile must be rectangle, circle or polygon")
+            raise DataspatiumError("shape.profile must be rectangle, circle, polygon, i, l, u, t, rectangle_hollow or circle_hollow")
+        return out
+
+    SECTIONS = ("i", "l", "u", "t", "rectangle_hollow", "circle_hollow")
+
+    def element_section(self, shape, profile):
+        """The sizes of a profile section of create_element's shape, in metres, checked so that IFC's parameterized profile is
+        whole: x, y (radius for a round tube), wall, flange for I, U and T, fillet or None, and section, the designation or None."""
+        g = lambda key: None if shape.get(key) is None else _cs_num(shape, key, positive=True)
+        out = {"wall": _cs_num(shape, "wall", positive=True), "flange": None, "fillet": g("fillet"),
+               "section": str(shape.get("section") or "").strip()[:60] or None}
+        wall, fillet = out["wall"], out["fillet"]
+        if profile == "circle_hollow":
+            out["radius"] = _cs_num(shape, "radius", positive=True)
+            if wall >= out["radius"]:
+                raise DataspatiumError("shape.wall %g m must be less than the radius %g m" % (wall, out["radius"]))
+            if fillet is not None:
+                raise DataspatiumError("a round tube has no fillet; leave shape.fillet null")
+            return out
+        x, y = _cs_num(shape, "x", positive=True), _cs_num(shape, "y", positive=True)
+        out.update(x=x, y=y)
+        if profile in ("i", "u", "t"):
+            flange = out["flange"] = _cs_num(shape, "flange", positive=True)
+            flanges = 1 if profile == "t" else 2
+            if flanges * flange >= y:
+                raise DataspatiumError("shape.flange %g m is too thick for the depth y %g m" % (flange, y))
+            if wall >= x:
+                raise DataspatiumError("shape.wall (the web) %g m must be less than the width x %g m" % (wall, x))
+            room = min((x - wall) / (1.0 if profile == "u" else 2.0), (y - flanges * flange) / 2.0)
+        elif profile == "l":
+            if shape.get("flange") is not None:
+                raise DataspatiumError("an L shape has one thickness, wall; leave shape.flange null")
+            if wall >= min(x, y):
+                raise DataspatiumError("shape.wall %g m must be less than both legs, %g and %g m" % (wall, x, y))
+            room = min(x, y) - wall
+        else:  # rectangle_hollow
+            if shape.get("flange") is not None:
+                raise DataspatiumError("a tube has one thickness, wall; leave shape.flange null")
+            if 2 * wall >= min(x, y):
+                raise DataspatiumError("shape.wall %g m leaves no hollow in %g × %g m" % (wall, x, y))
+            room = min(x, y) / 2.0 - wall
+        if fillet is not None and fillet > room + 1e-9:
+            raise DataspatiumError("shape.fillet %g m does not fit; at most %g m" % (fillet, room))
         return out
 
     def element_storey(self, op):
@@ -4992,13 +5087,36 @@ class _ChangeSet:
             centre = self.m.createIfcAxis2Placement2D(self.point(0.0, 0.0), None)
             if shape["profile"] == "rectangle":
                 profile = self.m.createIfcRectangleProfileDef("AREA", None, centre, u(shape["x"]), u(shape["y"]))
-            else:
+            elif shape["profile"] == "circle":
                 profile = self.m.createIfcCircleProfileDef("AREA", None, centre, u(shape["radius"]))
+            else:
+                profile = self.section_profile(shape, centre)
         if shape["along"] == "z":
             position = self.axis3(0, 0, 0)
         else:  # the profile's x across (the element's y), its y up (z), extruded along the element's x
             position = self.m.createIfcAxis2Placement3D(self.point(0, 0, 0), self.direction(1, 0, 0), self.direction(0, 1, 0))
         return self.shape(self.m.createIfcExtrudedAreaSolid(profile, position, self.direction(0, 0, 1), u(depth)))
+
+    def section_profile(self, shape, centre):
+        """IFC's parameterized profile of a profile section (element_section), centred on its bounding box at `centre`, in file
+        units, with the designation as its ProfileName."""
+        u = self.u
+        p, r = shape["profile"], (None if shape.get("fillet") is None else u(shape["fillet"]))
+        common = {"ProfileType": "AREA", "ProfileName": shape.get("section"), "Position": centre}
+        if p == "i":
+            return self.m.create_entity("IfcIShapeProfileDef", OverallWidth=u(shape["x"]), OverallDepth=u(shape["y"]), WebThickness=u(shape["wall"]),
+                                        FlangeThickness=u(shape["flange"]), FilletRadius=r, **common)
+        if p == "u":
+            return self.m.create_entity("IfcUShapeProfileDef", Depth=u(shape["y"]), FlangeWidth=u(shape["x"]), WebThickness=u(shape["wall"]),
+                                        FlangeThickness=u(shape["flange"]), FilletRadius=r, **common)
+        if p == "t":
+            return self.m.create_entity("IfcTShapeProfileDef", Depth=u(shape["y"]), FlangeWidth=u(shape["x"]), WebThickness=u(shape["wall"]),
+                                        FlangeThickness=u(shape["flange"]), FilletRadius=r, **common)
+        if p == "l":
+            return self.m.create_entity("IfcLShapeProfileDef", Depth=u(shape["y"]), Width=u(shape["x"]), Thickness=u(shape["wall"]), FilletRadius=r, **common)
+        if p == "rectangle_hollow":
+            return self.m.create_entity("IfcRectangleHollowProfileDef", XDim=u(shape["x"]), YDim=u(shape["y"]), WallThickness=u(shape["wall"]), InnerFilletRadius=r, **common)
+        return self.m.create_entity("IfcCircleHollowProfileDef", Radius=u(shape["radius"]), WallThickness=u(shape["wall"]), **common)
 
     def cover(self, host_ref, covering):
         """The covering covers its host: IfcRelCoversBldgElements for a building element, IfcRelCoversSpaces for a space (RelatedSpace
@@ -5839,11 +5957,13 @@ class _ChangeSet:
         z0 = rel[3][2] + _cs_axes(item.Position)[3][2]
         return cx - half, cx + half, z0, z0 + float(item.Depth)
 
-    FACE_PROFILES = ("IfcRectangleProfileDef", "IfcCircleProfileDef", "IfcArbitraryClosedProfileDef")  # these classes, not their hollow subtypes
+    FACE_PROFILES = ("IfcRectangleProfileDef", "IfcCircleProfileDef", "IfcArbitraryClosedProfileDef",  # these classes and the sections create_element makes
+                     "IfcIShapeProfileDef", "IfcLShapeProfileDef", "IfcUShapeProfileDef", "IfcTShapeProfileDef", "IfcRectangleHollowProfileDef", "IfcCircleHollowProfileDef")
 
     def slab_face(self, slab):
         """(area m², perimeter m, thickness m, (length, depth) m or None, upness, depth m) of a slab, plate, column, beam or member whose
-        body is one IfcExtrudedAreaSolid of a rectangle, a circle or an outline of straight lines without voids: the profile's area and
+        body is one IfcExtrudedAreaSolid of a rectangle, a circle, an outline of straight lines without voids or a section
+        create_element makes (_cs_param_face): the profile's area and
         perimeter in its own plane, the thickness at right angles to it, its sides when it is a rectangle along its axes, the z of its
         plane's normal, which projects it to the ground, and the extrusion's depth along its direction; None for another form."""
         rep = getattr(slab, "Representation", None)
@@ -5858,7 +5978,10 @@ class _ChangeSet:
         arcs = curve is not None and curve.is_a("IfcIndexedPolyCurve") and any(getattr(x, "is_a", lambda: "")() != "IfcLineIndex" for x in (curve.Segments or ()))
         if d is None or arcs:
             return None  # an arc's points are no polygon
-        if profile.is_a("IfcCircleProfileDef"):
+        param = _cs_param_face(profile)
+        if param is not None:
+            pts, area, perimeter = [], param[0] * s * s, param[1] * s
+        elif profile.is_a("IfcCircleProfileDef"):
             pts, r = [], float(profile.Radius) * s
             area, perimeter = math.pi * r * r, 2.0 * math.pi * r
         else:
