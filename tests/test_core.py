@@ -24,7 +24,7 @@ CS = core._ChangeSet
 # The limits the core holds with a constant of its own, by the catalogue's name.
 CONSTANTS = {"max_ids": CS.MAX_IDS, "max_parents": CS.MAX_PARENTS, "max_rooms": CS.MAX_ROOMS, "max_outline": CS.MAX_OUTLINE, "max_depth": CS.MAX_DEPTH,
              "curtain_max_height": CS.MAX_DEPTH, "max_layers_thickness": CS.MAX_LAYERS_THICKNESS, "min_wall_length": CS.MIN_WALL,
-             "max_layers": CS.MAX_LAYERS, "max_risers": CS.MAX_RISERS, "max_ramp_length": CS.MAX_RAMP_LENGTH, "curtain_max_bays": CS.MAX_BAYS,
+             "max_layers": CS.MAX_LAYERS, "max_risers": CS.MAX_RISERS, "max_ramp_length": CS.MAX_RAMP_LENGTH, "max_railing_height": CS.MAX_RAILING_HEIGHT, "curtain_max_bays": CS.MAX_BAYS,
              "curtain_max_rows": CS.MAX_ROWS, "curtain_max_panels": CS.MAX_PANELS}
 # The value lists the core keeps, by the catalogue's name.
 VALUE_LISTS = {"roof_shapes": list(CS.ROOF_TYPES), "material_categories": list(CS.MATERIAL_CATEGORIES),
@@ -187,6 +187,35 @@ class _Profile:
     def is_a(self, name=None):
         parents = {"IfcRectangleHollowProfileDef": "IfcRectangleProfileDef", "IfcCircleHollowProfileDef": "IfcCircleProfileDef"}
         return self.cls if name is None else name in (self.cls, parents.get(self.cls))
+
+
+class RailingTest(unittest.TestCase):
+    """create_element's railing along an edge (1.16.0): its run checked, and its posts and length."""
+
+    def railing(self, **rl):
+        return CS.element_railing(CS.__new__(CS), rl)
+
+    def test_run(self):
+        out = self.railing(path=[[0, 0], [4, 0], [4, 1.5]], height=None, rail=None, spacing=None, panel=0.01)
+        self.assertEqual(out, {"path": [(0.0, 0.0), (4.0, 0.0), (4.0, 1.5)], "height": 1.1, "rail": 0.05, "spacing": 1.2, "panel": 0.01})
+        for rl, words in ((dict(path=[[0, 0]]), "two to"), (dict(path=[[0, 0], [0, 0.001]]), "are the same"),
+                          (dict(path=[[0, 0], [1, 0], [0, 0]]), "at least three corners"), (dict(path=[[0, 0], [1, 0]], height=3.5), "at most 3"),
+                          (dict(path=[[0, 0], [1, 0]], height=0.1, rail=0.05), "less than half"),
+                          (dict(path=[[0, 0], [1, 0]], spacing=0.01), "at least the rail"),
+                          (dict(path=[[0, 0], [1, 0]], panel=0.06), "at most the rail"), (dict(path="0 0 1 0"), "two to")):
+            with self.assertRaises(core.DataspatiumError, msg=rl) as ctx:
+                self.railing(**rl)
+            self.assertIn(words, str(ctx.exception))
+
+    def test_posts(self):
+        posts, length = core._cs_railing_posts([(0, 0), (2.5, 0), (2.5, 1)], 1.2)
+        self.assertAlmostEqual(length, 3.5)
+        # 2.5 m in three bays and 1 m in one: posts at 0, 0.833, 1.667 and 2.5 along x, then at the end, each turned along its segment.
+        self.assertEqual([(round(x, 3), round(y, 3)) for x, y, _, _ in posts], [(0, 0), (0.833, 0), (1.667, 0), (2.5, 0), (2.5, 1)])
+        self.assertEqual([(dx, dy) for _, _, dx, dy in posts], [(1, 0)] * 3 + [(0, 1)] * 2)
+        square = [(0, 0), (1, 0), (1, 1), (0, 1), (0, 0)]
+        posts, length = core._cs_railing_posts(square, 1.2)
+        self.assertEqual((len(posts), length), (4, 4.0), "a closed path: no second post where it began")
 
 
 class SectionTest(unittest.TestCase):

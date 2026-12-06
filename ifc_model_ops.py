@@ -35,7 +35,7 @@ import sys
 import threading
 
 FORM = "dataspatium-tools/1"
-__version__ = "1.15.0"
+__version__ = "1.16.0"
 
 
 class ModelOpsError(Exception):
@@ -215,6 +215,27 @@ def _cs_xy(value, key):
         return float(value[0]), float(value[1])
     except (TypeError, ValueError):
         raise DataspatiumError("%s must be [x, y] in metres" % key)
+
+
+def _cs_railing_posts(path, spacing):
+    """A railing's posts along a path of (x, y) points (create_railing): one at every point, and between two points evenly as many
+    as keep them at most `spacing` apart; a closed path (its last point its first) gets no second post at its start. Returns the
+    posts as (x, y, dx, dy), each turned along its segment (the segment before the last point), and the path's length."""
+    pts = [tuple(p) for p in path]
+    closed = len(pts) > 2 and pts[0] == pts[-1]
+    posts, length = [], 0.0
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+        seg = math.hypot(x1 - x0, y1 - y0)
+        dx, dy = (x1 - x0) / seg, (y1 - y0) / seg
+        n = max(1, int(math.ceil(seg / spacing - 1e-9)))
+        posts += [(x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n, dx, dy) for k in range(n)]
+        length += seg
+    if not closed:
+        x0, y0 = pts[-2]
+        x1, y1 = pts[-1]
+        seg = math.hypot(x1 - x0, y1 - y0)
+        posts.append((x1, y1, (x1 - x0) / seg, (y1 - y0) / seg))
+    return posts, length
 
 
 def _cs_label(i):
@@ -778,6 +799,14 @@ class _ChangeSet:
         create_element {..., type, shape: {profile: type, depth, along}}
             the element extruded from its type's profile, the same IfcProfileDef, with an IfcMaterialProfileSetUsage (CardinalPoint
             5, the profile's centre on the axis) and the 'Axis' IFC4.3 asks of it beside its body (profile_axis).
+
+    Since 1.16.0 (catalogue 1.12.0; phase 6: railings along an edge), one more field:
+
+        create_element {ifc_class: IfcRailing, ..., shape: null, railing: {path, height, rail, spacing, panel}}
+            a railing along a path of [x, y] points in the storey's plane, such as a slab's or a balcony's edge (closed when its last
+            point is its first): a top rail, posts at every corner and at most `spacing` apart, and with `panel` a panel that thick
+            under the rail, all extruded solids of one body, with the path as its 'Axis', Pset_RailingCommon.Height and
+            Qto_RailingBaseQuantities.Length (create_railing).
     """
 
     CREATES = ("create_wall", "create_slab", "create_roof", "create_opening", "create_spaces", "define_type", "create_element", "append_type", "copy_elements", "lift_type")
@@ -4178,6 +4207,8 @@ class _ChangeSet:
     THRESHOLD = 0.025  # a door's threshold, high
     MAX_RISERS = 60
     MAX_RAMP_LENGTH = 100  # metres on the plan
+    MAX_RAILING_HEIGHT = 3  # metres, from the railing's base to the top of its rail
+    RAILING_PANEL_GAP = 0.05  # metres between a railing's base and its panel
 
     def make(self, ifc_class, **values):
         """An entity with the attributes the file's schema gives its class; the others, and those given as None, are left out."""
@@ -4916,6 +4947,10 @@ class _ChangeSet:
             return self.create_ramp(op)
         if cls == "IfcCurtainWall":
             return self.create_curtain_wall(op)
+        if op.get("railing") is not None:
+            if cls != "IfcRailing":
+                raise DataspatiumError("railing is for IfcRailing; %s takes shape" % cls)
+            return self.create_railing(op)
         if op.get("stair") is not None:
             raise DataspatiumError("stair is for IfcStair; %s takes shape" % cls)
         shape = self.element_shape(op.get("shape"))
@@ -5345,6 +5380,94 @@ class _ChangeSet:
         ifcopenshell.api.pset.edit_pset(self.m, pset=pset, properties={"Slope": round(slope, 9), "ClearWidth": self.u(width)})
         if typ is not None:
             self.relate_type(ramp, typ)
+
+    def element_railing(self, rl):
+        """create_element's railing, checked: path, two to MAX_OUTLINE [x, y] points in metres in the storey's plane with no two in
+        a row the same (closed when the last is the first, then at least four), height (default 1.1, at most MAX_RAILING_HEIGHT), rail
+        (the top rail's width and depth, default 0.05, less than half the height), spacing (the most between posts, default 1.2, at
+        least the rail) and panel (a panel's thickness, at most the rail's, or None)."""
+        if not isinstance(rl, dict):
+            raise DataspatiumError("an IfcRailing along an edge needs railing: {path, height, rail, spacing, panel}")
+        path = rl.get("path")
+        if not isinstance(path, (list, tuple)) or len(path) < 2 or len(path) > self.MAX_OUTLINE:
+            raise DataspatiumError("railing.path must be two to %d [x, y] points in metres in the storey's plane" % self.MAX_OUTLINE)
+        pts = [_cs_xy(p, "railing.path") for p in path]
+        for i, (a, b) in enumerate(zip(pts, pts[1:])):
+            if math.hypot(b[0] - a[0], b[1] - a[1]) < 0.01:
+                raise DataspatiumError("railing.path's points %d and %d are the same; give each corner once" % (i + 1, i + 2))
+        if pts[0] == pts[-1] and len(pts) < 4:
+            raise DataspatiumError("a closed railing.path needs at least three corners and its first point again at the end")
+        height = _cs_num(rl, "height", 1.1, positive=True)
+        if height > self.MAX_RAILING_HEIGHT:
+            raise DataspatiumError("railing.height is at most %g m, not %g" % (self.MAX_RAILING_HEIGHT, height))
+        rail = _cs_num(rl, "rail", 0.05, positive=True)
+        if 2 * rail >= height:
+            raise DataspatiumError("railing.rail (%g m) must be less than half the height (%g m)" % (rail, height))
+        spacing = _cs_num(rl, "spacing", 1.2, positive=True)
+        if spacing < rail:
+            raise DataspatiumError("railing.spacing (%g m) must be at least the rail's width (%g m)" % (spacing, rail))
+        panel = None if rl.get("panel") is None else _cs_num(rl, "panel", positive=True)
+        if panel is not None and panel > rail:
+            raise DataspatiumError("railing.panel (%g m) must be at most the rail's width (%g m), so that it stands under the rail" % (panel, rail))
+        if panel is not None and height - rail - self.RAILING_PANEL_GAP <= 0.01:
+            raise DataspatiumError("railing.height leaves no room for a panel under the rail")
+        return {"path": pts, "height": height, "rail": rail, "spacing": spacing, "panel": panel}
+
+    def create_railing(self, op):
+        """create_element's IfcRailing along an edge (element_railing): placed at the storey's origin and z, unturned, since its path
+        is in the storey's plane, contained in the storey or a part of a whole (part_of). Its body (SweptSolid) is a top rail, rail by
+        rail, along each segment, lengthened by half the rail at both ends so that the corners close, its top at the height; a post
+        rail by rail at every point and between them (_cs_railing_posts), up to the rail; and with a panel, panel thick, centred on
+        the path along each segment from RAILING_PANEL_GAP above the base to the rail. The path is its 'Axis' (Curve3D) at its base,
+        and Pset_RailingCommon has its Height and Qto_RailingBaseQuantities its Length (qto_railing)."""
+        import ifcopenshell.api.aggregate
+        import ifcopenshell.api.pset
+        if op.get("shape") is not None or op.get("stair") is not None:
+            raise DataspatiumError("an IfcRailing along an edge takes railing, not shape or stair; for a straight railing give shape and leave railing null")
+        if op.get("host") not in (None, ""):
+            raise DataspatiumError("host is for IfcCovering; a railing on a stair or a slab is its part_of")
+        rl = self.element_railing(op.get("railing"))
+        whole, storey = self.element_storey(op)
+        typ = self.element_type(op, "IfcRailing")
+        e = self.root("IfcRailing", str(op.get("name") or "").strip()[:255] or "Railing")
+        object_type = str(op.get("object_type") or "").strip()[:255]
+        if object_type:
+            e.ObjectType = object_type
+        self.element_predefined(e, typ, op.get("predefined_type"))
+        e.ObjectPlacement = self.local_placement(storey, whole, 0.0, 0.0, _cs_num(op, "z", 0.0), 1.0, 0.0)
+        u, h, r, pts = self.u, rl["height"], rl["rail"], rl["path"]
+        def bar(x, y, z, dx, dy, length, width, depth, up=False):
+            """A width by depth rectangle extruded `length` from (x, y, z): along (dx, dy) lying, its depth up, or straight up."""
+            profile = self.m.createIfcRectangleProfileDef("AREA", None, self.m.createIfcAxis2Placement2D(self.point(0.0, 0.0), None), u(width), u(depth))
+            if up:
+                position = self.m.createIfcAxis2Placement3D(self.point(u(x), u(y), u(z)), self.direction(0, 0, 1), self.direction(dx, dy, 0))
+            else:  # the profile's x up, its y across, extruded along (dx, dy)
+                position = self.m.createIfcAxis2Placement3D(self.point(u(x), u(y), u(z)), self.direction(dx, dy, 0), self.direction(0, 0, 1))
+            return self.m.createIfcExtrudedAreaSolid(profile, position, self.direction(0, 0, 1), u(length))
+        items = []
+        for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+            seg = math.hypot(x1 - x0, y1 - y0)
+            dx, dy = (x1 - x0) / seg, (y1 - y0) / seg
+            items.append(bar(x0 - dx * r / 2.0, y0 - dy * r / 2.0, h - r / 2.0, dx, dy, seg + r, r, r))
+            if rl["panel"] is not None:
+                bottom = self.RAILING_PANEL_GAP
+                items.append(bar(x0, y0, bottom + (h - r - bottom) / 2.0, dx, dy, seg, h - r - bottom, rl["panel"]))
+        posts, length = _cs_railing_posts(pts, rl["spacing"])
+        items += [bar(x, y, 0.0, dx, dy, h - r, r, r, up=True) for x, y, dx, dy in posts]
+        body = self.m.createIfcShapeRepresentation(self.body(), "Body", "SweptSolid", items)
+        line = self.m.createIfcPolyline([self.point(u(x), u(y), 0.0) for x, y in pts])
+        axis = self.m.createIfcShapeRepresentation(self.axis_context(), "Axis", "Curve3D", [line])
+        e.Representation = self.m.createIfcProductDefinitionShape(None, None, [axis, body])
+        if whole is not None:
+            ifcopenshell.api.aggregate.assign_object(self.m, products=[e], relating_object=whole)
+            self.touch(whole)
+        else:
+            self.contain(e, storey)
+        self.register(e, storey)
+        pset = ifcopenshell.api.pset.add_pset(self.m, product=e, name="Pset_RailingCommon")
+        ifcopenshell.api.pset.edit_pset(self.m, pset=pset, properties={"Height": u(h)})
+        if typ is not None:
+            self.relate_type(e, typ)
 
     def ramp_solid(self, length, rise, width, t):
         """A straight ramp's flight in its ramp's coordinates (metres in, file units out): its outline in the vertical plane of the
@@ -5923,7 +6046,7 @@ class _ChangeSet:
                   ("IfcColumn", "Qto_ColumnBaseQuantities", "qto_profile"), ("IfcBeam", "Qto_BeamBaseQuantities", "qto_profile"),
                   ("IfcMember", "Qto_MemberBaseQuantities", "qto_profile"), ("IfcPlate", "Qto_PlateBaseQuantities", "qto_plate"),
                   ("IfcFooting", "Qto_FootingBaseQuantities", "qto_footing"), ("IfcStairFlight", "Qto_StairFlightBaseQuantities", "qto_flight"),
-                  ("IfcRampFlight", "Qto_RampFlightBaseQuantities", "qto_flight"))
+                  ("IfcRampFlight", "Qto_RampFlightBaseQuantities", "qto_flight"), ("IfcRailing", "Qto_RailingBaseQuantities", "qto_railing"))
 
     def base_quantities(self):
         """The base quantities of the walls, slabs, roofs, doors, windows, curtain walls, columns, beams, members, plates, footings and
@@ -6094,6 +6217,16 @@ class _ChangeSet:
         if not (getattr(e, "HasOpenings", None) or ()):
             values.update({"NetSurfaceArea": ("area", side + 2.0 * area), "NetVolume": ("volume", area * length)})
         return values
+
+    def qto_railing(self, e):
+        """A railing along an edge (create_railing): Length its path's, the 'Axis' polyline's. None for another form, such as a
+        straight railing of create_element's shape."""
+        reps = e.Representation.Representations if e.Representation else ()
+        axis = [r for r in reps if r.RepresentationIdentifier == "Axis" and len(r.Items) == 1 and r.Items[0].is_a("IfcPolyline")]
+        if not axis:
+            return None
+        pts = [[float(c) for c in p.Coordinates] for p in axis[0].Items[0].Points]
+        return {"Length": ("length", sum(math.dist(a[:2], b[:2]) for a, b in zip(pts, pts[1:])) * self.scale)}
 
     def qto_flight(self, e, face=None):
         """A stair flight of one profile extruded at right angles to it (right_prism), as create_stair draws it (flight_solid: the

@@ -61,9 +61,9 @@ for every program that models through them: buttons and the mouse, code and AI, 
   (installed as `ifc_model_ops.json` beside the module), which `ifc_model_ops.catalogue()` reads. It has no dependencies: install
   IfcOpenShell yourself (the core is tested with 0.9.0.post1 and 0.9.1). Lock a tag, for example with uv:
 
-      uv add "ifc-model-ops @ git+https://github.com/marwiss/ifc-model-ops@v1.15.0"
+      uv add "ifc-model-ops @ git+https://github.com/marwiss/ifc-model-ops@v1.16.0"
 
-  or with pip: `pip install "ifc-model-ops @ git+https://github.com/marwiss/ifc-model-ops@v1.15.0"`. The licence's attribution
+  or with pip: `pip install "ifc-model-ops @ git+https://github.com/marwiss/ifc-model-ops@v1.16.0"`. The licence's attribution
   (below) applies to every program that installs it.
 - **A material's class** (1.8.0, catalogue 1.4.0): `set_classification` and `remove_classification` take `materials`, the names
   of the model's materials, beside `ids` or instead of them. IfcRelAssociatesClassification relates no resource, and
@@ -117,6 +117,10 @@ for every program that models through them: buttons and the mouse, code and AI, 
 - **The profile on the type** (1.15.0, catalogue 1.11.0): `define_type` gives a column or beam type its profile as an
   IfcMaterialProfileSet (IFC4 and later), and `create_element` with `shape.profile` `type` extrudes the element from that same
   profile, with an IfcMaterialProfileSetUsage and its 'Axis'.
+- **Railings along an edge** (1.16.0, catalogue 1.12.0): `create_element` makes an IfcRailing along a path of points in the
+  storey's plane (`railing`: path, height, rail, spacing, panel), such as a balcony's edge, closed when the path ends on its first
+  point: a top rail, posts at every point and between them, and a panel if asked for, in one body, with the path as its 'Axis',
+  Pset_RailingCommon.Height and Qto_RailingBaseQuantities.Length.
 - **Next:** the AI tools, constants and the operation reference generated from the catalogue.
 
 Check the catalogue and the core from the repository's root (Python 3.11 or later; the tests that apply operations need
